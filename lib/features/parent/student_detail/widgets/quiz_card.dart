@@ -82,6 +82,15 @@ class _ScoreChip extends StatelessWidget {
       bg = const Color(0xFFE8F5E9);
       fg = const Color(0xFF2E7D32);
       label = 'Submitted';
+    } else if (item.status == 'late' ||
+        (item.dueDate?.isBefore(DateTime.now()) ?? false)) {
+      // Everything unmarked used to read "Upcoming" — including a quiz the
+      // server calls `late`, three weeks past its date. Same colours as the
+      // assignment card's Late, and the word the student's own Tasks tab
+      // uses for the same quiz.
+      bg = const Color(0xFFFFEBEE);
+      fg = const Color(0xFFC62828);
+      label = 'Overdue';
     } else {
       bg = const Color(0xFFECEFF1);
       fg = const Color(0xFF455A64);
