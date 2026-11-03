@@ -7,6 +7,12 @@ Reads   store_assets/app-store/iphone-6.3/*.png  raw iPhone 16 Pro captures (120
 Writes  store_assets/app-store/iphone-6.9/*.png  Apple's required iPhone size (1320 x 2868)
         store_assets/google-play/phone/*.png     Play phone screenshots     (1080 x 1920)
         store_assets/google-play/tablet/*.png    Play tablet screenshots    (2064 x 2664)
+        store_screenshots/phone/*.png            Phone listing screenshots   (1080 x 1920)
+        store_screenshots/tablet-7-inch/*.png    7-inch tablet variants      (1200 px wide)
+        store_screenshots/tablet-10-inch/*.png   10-inch tablet variants     (1600 px wide)
+
+The tablet variants are resized from the existing Play tablet screenshots,
+preserving their aspect ratio; they are not separate simulator captures.
 
 The 6.9" set is the 6.3" capture scaled by 9.45%. The two screens have the
 same shape to within 0.07%, so nothing is stretched. It exists because the
@@ -27,6 +33,7 @@ A = lambda *p: os.path.join(ROOT, 'store_assets', *p)
 PHONE_RAW = A('app-store', 'iphone-6.3')
 PHONE_69 = A('app-store', 'iphone-6.9')
 TABLET_RAW = A('app-store', 'ipad-13')
+STORE_SCREENSHOTS = os.path.join(ROOT, 'store_screenshots')
 
 # Brand fonts, as cached by google_fonts inside a simulator on this Mac.
 FONT_FILES = glob.glob(os.path.expanduser(
@@ -128,6 +135,23 @@ def flatten_in_place(paths):
             im.convert('RGB').save(p, optimize=True)
 
 
+def store_device_screenshots():
+    sets = (
+        (A('google-play', 'phone'), os.path.join(STORE_SCREENSHOTS, 'phone'), None),
+        (A('google-play', 'tablet'), os.path.join(STORE_SCREENSHOTS, 'tablet-7-inch'), 1200),
+        (A('google-play', 'tablet'), os.path.join(STORE_SCREENSHOTS, 'tablet-10-inch'), 1600),
+    )
+    for source_dir, output_dir, target_width in sets:
+        os.makedirs(output_dir, exist_ok=True)
+        for path in sorted(glob.glob(os.path.join(source_dir, '*.png'))):
+            with Image.open(path) as source:
+                image = source.convert('RGB')
+                if target_width:
+                    height = round(image.height * target_width / image.width)
+                    image = image.resize((target_width, height), Image.LANCZOS)
+                image.save(os.path.join(output_dir, os.path.basename(path)), optimize=True)
+
+
 def main():
     phones = sorted(glob.glob(os.path.join(PHONE_RAW, '*.png')))
     tablets = sorted(glob.glob(os.path.join(TABLET_RAW, '*.png')))
@@ -140,6 +164,7 @@ def main():
         play_phone(p, CAPTIONS.get(name[:2], ''), A('google-play', 'phone', name))
     for p in tablets:
         play_tablet(p, A('google-play', 'tablet', os.path.basename(p)))
+    store_device_screenshots()
     print(f'{len(phones)} iPhone and {len(tablets)} iPad captures processed')
 
 
