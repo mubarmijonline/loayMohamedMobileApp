@@ -2,39 +2,53 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:loay_mohamed_elearning/core/design/app_colors.dart';
 import 'package:loay_mohamed_elearning/core/design/app_palette.dart';
+import 'package:loay_mohamed_elearning/core/design/tokens.dart';
 
-/// The safety property behind the dark-mode refactor.
-///
-/// Converting a widget from `AppColors.surface` to `context.palette.surface`
-/// is only safe to do in bulk if the light palette is byte-identical to the
-/// constants it replaces. If that ever stops being true, every converted
-/// screen silently shifts colour in light mode — which is exactly the failure
-/// that damaged the app once already.
+/// The palette is the website's tokens (`tokens.dart`, copied from the
+/// portal's `tokens.ts`), and the fixed `AppColors` constants older screens
+/// still use are the same light values, so a screen reads the same whichever
+/// it uses.
 void main() {
-  group('light mode is unchanged by the palette', () {
-    test('every light token still equals the constant it replaces', () {
-      const p = AppPalette.light;
-      expect(p.background, AppColors.background);
-      expect(p.surface, AppColors.surface);
-      expect(p.surfaceAlt, AppColors.surface);
-      expect(p.surfaceTinted, AppColors.primarySurface);
-      expect(p.divider, AppColors.divider);
-      expect(p.shadow, AppColors.shadow);
-      expect(p.textPrimary, AppColors.textPrimary);
-      expect(p.textSecondary, AppColors.textSecondary);
-      expect(p.textHint, AppColors.textHint);
-      expect(p.onBrand, AppColors.textOnPrimary);
-      expect(p.successBg, AppColors.successLight);
-      expect(p.warningBg, AppColors.warningLight);
-      expect(p.dangerBg, AppColors.dangerLight);
-      expect(p.infoBg, AppColors.infoLight);
+  group('light mode is the website\'s', () {
+    test('every light palette colour is the website token', () {
+      final p = AppPalette.light;
+      final t = AppTokens.light;
+      expect(p.background, t.bg);
+      expect(p.surface, t.surface);
+      expect(p.surfaceAlt, t.surface2);
+      expect(p.surfaceTinted, t.selected);
+      expect(p.divider, t.border);
+      expect(p.textPrimary, t.text);
+      expect(p.textSecondary, t.textSecondary);
+      expect(p.textHint, t.textDisabled);
+      expect(p.successBg, t.success.bg);
+      expect(p.warningBg, t.warning.bg);
+      expect(p.dangerBg, t.danger.bg);
+      expect(p.infoBg, t.info.bg);
       expect(p.isDark, isFalse);
+    });
+
+    test('the fixed AppColors match the same tokens', () {
+      final t = AppTokens.light;
+      expect(AppColors.background, t.bg);
+      expect(AppColors.surface, t.surface);
+      expect(AppColors.divider, t.border);
+      expect(AppColors.textPrimary, t.text);
+      expect(AppColors.textSecondary, t.textSecondary);
+      expect(AppColors.textHint, t.textDisabled);
+      expect(AppColors.primary, t.primary);
+      expect(AppColors.primarySurface, t.selected);
+      expect(AppColors.success, t.success.fg);
+      expect(AppColors.successLight, t.success.bg);
+      expect(AppColors.warning, t.warning.fg);
+      expect(AppColors.danger, t.danger.fg);
+      expect(AppColors.info, t.info.fg);
     });
   });
 
   group('dark mode is actually dark', () {
     test('surfaces step upward from the background', () {
-      const p = AppPalette.dark;
+      final p = AppPalette.dark;
       double lum(Color c) => c.computeLuminance();
       expect(lum(p.background), lessThan(lum(p.surface)),
           reason: 'a card must read above the scaffold without a border');
@@ -44,7 +58,7 @@ void main() {
     });
 
     test('text carries enough contrast against its surface', () {
-      const p = AppPalette.dark;
+      final p = AppPalette.dark;
       // WCAG AA for body text is 4.5:1; large/secondary text 3:1.
       double ratio(Color fg, Color bg) {
         final a = fg.computeLuminance();
@@ -64,11 +78,11 @@ void main() {
       expect(AppPalette.dark.textPrimary, isNot(const Color(0xFFFFFFFF)));
     });
 
-    test('semantic fills are washes, not the near-white light pastels', () {
-      const p = AppPalette.dark;
+    test('semantic fills are dark, not the near-white light pastels', () {
+      final p = AppPalette.dark;
       for (final c in [p.successBg, p.warningBg, p.dangerBg, p.infoBg]) {
-        expect(c.a, lessThan(0.5),
-            reason: 'an opaque pastel would blaze on a dark card');
+        expect(c.computeLuminance(), lessThan(0.05),
+            reason: 'a pastel would blaze on a dark card');
       }
     });
   });

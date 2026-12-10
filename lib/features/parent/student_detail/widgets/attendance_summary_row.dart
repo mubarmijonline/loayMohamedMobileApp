@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/design/app_spacing.dart';
+import '../../../../core/design/tokens.dart';
 import '../models/attendance.dart';
 
 class AttendanceSummaryRow extends StatelessWidget {
@@ -9,58 +9,58 @@ class AttendanceSummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Row(
       children: [
         Expanded(
-            child: _Chip(
-                label: 'Present',
-                value: summary.present,
-                color: const Color(0xFF2E7D32))),
-        const SizedBox(width: AppSpacing.xs),
+          child: _Chip(label: 'Present', value: summary.present, tone: t.success),
+        ),
+        const SizedBox(width: 8),
         Expanded(
-            child: _Chip(
-                label: 'Absent',
-                value: summary.absent,
-                color: const Color(0xFFC62828))),
-        const SizedBox(width: AppSpacing.xs),
+          child: _Chip(label: 'Absent', value: summary.absent, tone: t.danger),
+        ),
+        const SizedBox(width: 8),
         Expanded(
-            child: _Chip(
-                label: 'Late',
-                value: summary.late,
-                color: const Color(0xFFE65100))),
-        const SizedBox(width: AppSpacing.xs),
+          child: _Chip(label: 'Late', value: summary.late, tone: t.warning),
+        ),
+        const SizedBox(width: 8),
         Expanded(
-            child: _Chip(
-                label: 'Total',
-                value: summary.total,
-                color: const Color(0xFF455A64))),
+          child: _Chip(label: 'Total', value: summary.total, tone: t.neutral),
+        ),
       ],
     );
   }
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.value, required this.color});
+  const _Chip({required this.label, required this.value, required this.tone});
   final String label;
   final int value;
-  final Color color;
+  final Tone tone;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding:
-            const EdgeInsets.symmetric(vertical: AppSpacing.sm, horizontal: 4),
-        decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(AppRadius.md)),
-        child: Column(
-          children: [
-            Text('$value',
-                style: TextStyle(
-                    color: color, fontWeight: FontWeight.w800, fontSize: 18)),
-            Text(label,
-                style: TextStyle(
-                    color: color, fontWeight: FontWeight.w600, fontSize: 11)),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tone.line),
+      ),
+      child: Column(
+        children: [
+          Text(
+            '$value',
+            style: text.titleLarge?.copyWith(
+              color: tone.fg,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          Text(label, style: text.labelSmall?.copyWith(color: tone.fg)),
+        ],
+      ),
+    );
+  }
 }

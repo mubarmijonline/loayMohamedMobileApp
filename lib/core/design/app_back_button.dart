@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'app_colors.dart';
+import 'tokens.dart';
 
 /// The app's back control.
 ///
@@ -25,12 +25,11 @@ class AppBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = onDark ? Colors.white : AppColors.textPrimary;
-    final bg = onDark
-        ? Colors.white.withValues(alpha: 0.16)
-        : AppColors.textPrimary.withValues(alpha: 0.06);
-    final border =
-        onDark ? Colors.white.withValues(alpha: 0.22) : AppColors.divider;
+    final t = context.tokens;
+    // Off a dark frame it is a glass disc, as the website's icon buttons.
+    final fg = onDark ? Colors.white : t.text;
+    final bg = onDark ? Colors.white.withValues(alpha: 0.16) : t.glassSolid;
+    final border = onDark ? Colors.white.withValues(alpha: 0.22) : t.glassBorder;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -41,8 +40,8 @@ class AppBackButton extends StatelessWidget {
         child: InkWell(
           onTap: onPressed ?? () => Navigator.of(context).maybePop(),
           child: SizedBox(
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             child: Icon(Icons.arrow_back_ios_new_rounded, size: 17, color: fg),
           ),
         ),

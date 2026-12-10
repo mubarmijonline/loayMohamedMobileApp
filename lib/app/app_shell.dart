@@ -1,25 +1,54 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/design/app_colors.dart';
-import '../core/design/app_spacing.dart';
+import '../core/design/components.dart';
+import '../core/design/layout.dart';
+import '../core/design/surfaces.dart';
+import '../core/design/tokens.dart';
 import '../features/assignments/assignments_screen.dart';
+import '../features/auth/presentation/auth_controller.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/notifications/notifications_controller.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/subjects/subjects_screen.dart';
-import '../core/design/app_palette.dart';
 
+/// Which tab the student shell shows: 0 Home, 1 Courses, 2 Tasks, 3 Inbox,
+/// 4 Profile. A provider so a card on Home can open a tab.
+final shellTabProvider = StateProvider<int>((ref) => 0);
+
+class _Tab {
+  const _Tab(this.label, this.icon, this.selectedIcon);
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
+
+const _tabs = [
+  _Tab('Home', Icons.home_outlined, Icons.home_rounded),
+  _Tab('Courses', Icons.menu_book_outlined, Icons.menu_book_rounded),
+  _Tab('Tasks', Icons.assignment_outlined, Icons.assignment_rounded),
+  _Tab('Inbox', Icons.notifications_none_rounded,
+      Icons.notifications_rounded),
+  _Tab('Profile', Icons.person_outline_rounded, Icons.person_rounded),
+];
+
+/// The student app's frame, as the website's: a glass top bar with the
+/// teacher's name, the bell and the avatar; a glass bottom bar on a phone and
+/// a side rail on a tablet. Pages scroll under both bars.
 class AppShell extends ConsumerStatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, this.initialIndex = 0});
+
+  /// The tab to open on; see [shellTabProvider].
+  final int initialIndex;
+
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  int _index = 0;
-
   static const _pages = <Widget>[
     DashboardScreen(),
     SubjectsScreen(),
@@ -28,199 +57,258 @@ class _AppShellState extends ConsumerState<AppShell> {
     ProfileScreen(),
   ];
 
-  void _onTap(int i) => setState(() => _index = i);
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialIndex != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(shellTabProvider.notifier).state = widget.initialIndex;
+        }
+      });
+    }
+  }
+
+  void _go(int i) => ref.read(shellTabProvider.notifier).state = i;
 
   @override
   Widget build(BuildContext context) {
+    final index = ref.watch(shellTabProvider);
     final unread = ref.watch(notificationsControllerProvider).unreadCount;
+    final tablet = isTablet(context);
+    final pages = IndexedStack(index: index, children: _pages);
+
     return Scaffold(
-      // Defer to theme.scaffoldBackgroundColor so dark mode is honoured.
-      body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: _AppBottomBar(
-        index: _index,
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      appBar: _BrandBar(
         unread: unread,
-        onTap: _onTap,
+        onBell: () => _go(3),
+        onAvatar: () => _go(4),
+      ),
+      body: tablet
+          ? Row(
+              children: [
+                _Rail(index: index, unread: unread, onTap: _go),
+                Expanded(child: pages),
+              ],
+            )
+          : pages,
+      bottomNavigationBar:
+          tablet ? null : _BottomBar(index: index, unread: unread, onTap: _go),
+    );
+  }
+}
+
+/// Glass chrome: thicker than a card's glass, with a top-to-bottom wash and a
+/// heavier blur, so text scrolling under it reads as passing behind it.
+class _Chrome extends StatelessWidget {
+  const _Chrome({required this.child, required this.edge});
+
+  final Widget child;
+
+  /// Which side carries the hairline: the bar's bottom, the nav's top.
+  final AxisDirection edge;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final plain = solidGlass(context);
+    final side = BorderSide(color: t.glassBorder);
+    final box = DecoratedBox(
+      decoration: BoxDecoration(
+        color: plain ? t.surface : t.glassSolid,
+        gradient: plain
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: t.isDark
+                    ? const [Color(0x4D1E3C66), Color(0x4D030A14)]
+                    : const [Color(0x6BFFFFFF), Color(0x57D6E5F5)],
+              ),
+        border: Border(
+          bottom: edge == AxisDirection.down ? side : BorderSide.none,
+          top: edge == AxisDirection.up ? side : BorderSide.none,
+          right: edge == AxisDirection.right ? side : BorderSide.none,
+        ),
+      ),
+      child: child,
+    );
+    if (plain) return box;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+        child: box,
       ),
     );
   }
 }
 
-// ───────────────────────── bottom bar ─────────────────────────
+class _BrandBar extends ConsumerWidget implements PreferredSizeWidget {
+  const _BrandBar({
+    required this.unread,
+    required this.onBell,
+    required this.onAvatar,
+  });
 
-class _AppBottomBar extends StatelessWidget {
-  const _AppBottomBar({
+  final int unread;
+  final VoidCallback onBell;
+  final VoidCallback onAvatar;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(64);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
+    final name = ref.watch(authControllerProvider).user?.name ?? '';
+    return _Chrome(
+      edge: AxisDirection.down,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: preferredSize.height,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                // The mark is navy; on the dark bar it sits on a white tile.
+                Container(
+                  padding: t.isDark ? const EdgeInsets.all(4) : EdgeInsets.zero,
+                  decoration: BoxDecoration(
+                    color: t.isDark ? Colors.white : null,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Image.asset(
+                    'assets/images/loay-logo-128.webp',
+                    height: t.isDark ? 32 : 38,
+                    semanticLabel: 'Loay',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Mr. Loay Motawie',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleMedium?.copyWith(height: 1.1),
+                      ),
+                      Text(
+                        'IGCSE • CNISE Mathematics',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodySmall
+                            ?.copyWith(color: t.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: unread > 0 ? '$unread unread' : 'Notifications',
+                  onPressed: onBell,
+                  icon: Badge(
+                    isLabelVisible: unread > 0,
+                    label: Text(unread > 99 ? '99+' : '$unread'),
+                    child: const Icon(Icons.notifications_none_rounded),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Semantics(
+                  button: true,
+                  label: 'Profile',
+                  child: GestureDetector(
+                    onTap: onAvatar,
+                    child: AvatarInitials(name: name, size: 38),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
     required this.index,
     required this.unread,
     required this.onTap,
   });
+
   final int index;
   final int unread;
   final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).padding.bottom;
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.md,
-        bottomInset > 0 ? bottomInset : AppSpacing.md,
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: context.palette.shadow,
-              blurRadius: 24,
-              offset: const Offset(0, 8),
+    return _Chrome(
+      edge: AxisDirection.up,
+      child: NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: onTap,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: [
+          for (var i = 0; i < _tabs.length; i++)
+            NavigationDestination(
+              label: _tabs[i].label,
+              icon: _badged(_tabs[i].icon, i == 3 ? unread : 0),
+              selectedIcon: _badged(_tabs[i].selectedIcon, i == 3 ? unread : 0),
             ),
-          ],
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _NavItem(
-              icon: Icons.home_rounded,
-              label: 'Home',
-              selected: index == 0,
-              onTap: () => onTap(0),
-            ),
-            _NavItem(
-              icon: Icons.menu_book_rounded,
-              label: 'Subjects',
-              selected: index == 1,
-              onTap: () => onTap(1),
-            ),
-            _NavItem(
-              icon: Icons.bolt_rounded,
-              label: 'Tasks',
-              selected: index == 2,
-              onTap: () => onTap(2),
-            ),
-            _NavItem(
-              icon: Icons.notifications_none_rounded,
-              label: 'Inbox',
-              selected: index == 3,
-              badge: unread,
-              onTap: () => onTap(3),
-            ),
-            _NavItem(
-              icon: Icons.person_outline_rounded,
-              label: 'Profile',
-              selected: index == 4,
-              onTap: () => onTap(4),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
 }
 
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
+class _Rail extends StatelessWidget {
+  const _Rail({
+    required this.index,
+    required this.unread,
     required this.onTap,
-    this.badge = 0,
   });
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final int badge;
+
+  final int index;
+  final int unread;
+  final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context) {
-    // The selected pill is `surfaceTinted`, which is navy in dark mode — so a
-    // navy foreground rendered navy-on-navy and the active tab's label was
-    // unreadable. Cyan carries on both, and is the brand accent either way.
-    final activeColor =
-        context.palette.isDark ? AppColors.accent : AppColors.primary;
-    final color = selected
-        ? activeColor
-        : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-          padding: EdgeInsets.symmetric(
-            horizontal: selected ? 14 : 10,
-            vertical: 10,
-          ),
-          decoration: BoxDecoration(
-            color:
-                selected ? context.palette.surfaceTinted : Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Icon(icon, size: 22, color: color),
-                  if (badge > 0)
-                    Positioned(
-                      top: -4,
-                      right: -6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.danger,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: context.palette.surface,
-                            width: 1.5,
-                          ),
-                        ),
-                        constraints: const BoxConstraints(
-                          minWidth: 16,
-                          minHeight: 16,
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          badge > 99 ? '99+' : '$badge',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            height: 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+    final top = MediaQuery.paddingOf(context).top;
+    return _Chrome(
+      edge: AxisDirection.right,
+      child: Padding(
+        padding: EdgeInsets.only(top: top + 8),
+        child: NavigationRail(
+          selectedIndex: index,
+          onDestinationSelected: onTap,
+          labelType: NavigationRailLabelType.all,
+          minWidth: 88,
+          groupAlignment: -0.9,
+          destinations: [
+            for (var i = 0; i < _tabs.length; i++)
+              NavigationRailDestination(
+                label: Text(_tabs[i].label),
+                icon: _badged(_tabs[i].icon, i == 3 ? unread : 0),
+                selectedIcon:
+                    _badged(_tabs[i].selectedIcon, i == 3 ? unread : 0),
               ),
-              if (selected) ...[
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: activeColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
+
+Widget _badged(IconData icon, int count) => Badge(
+      isLabelVisible: count > 0,
+      label: Text(count > 99 ? '99+' : '$count'),
+      child: Icon(icon),
+    );

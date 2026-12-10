@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 
-import '../../core/design/app_spacing.dart';
-import '../../core/design/components.dart';
+import '../../core/design/app_back_button.dart';
+import '../../core/design/layout.dart';
+import '../../core/design/surfaces.dart';
+import '../../core/design/tokens.dart';
 import '../../core/providers.dart';
 import '../../core/storage/kv_cache.dart';
 import '../auth/presentation/auth_controller.dart';
@@ -99,60 +101,76 @@ class SettingsScreen extends ConsumerWidget {
     final mode = ref.watch(themeModeProvider);
     final cache = ref.read(kvCacheProvider);
     final pushEnabled = OneSignal.User.pushSubscription.optedIn ?? false;
+    final t = context.tokens;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        leading: const AppBackButton(onDark: false),
+        leadingWidth: 64,
+      ),
+      body: PageScroll(
         children: [
-          PremiumCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('Push notifications'),
-                  subtitle: const Text(
-                      'Receive announcements, due dates, and grades.'),
-                  value: pushEnabled,
-                  onChanged: (v) async {
-                    if (v) {
-                      await OneSignal.Notifications.requestPermission(true);
-                      OneSignal.User.pushSubscription.optIn();
-                    } else {
-                      OneSignal.User.pushSubscription.optOut();
-                    }
-                    await cache.setBool('settings.push', v);
-                    (context as Element).markNeedsBuild();
-                  },
-                ),
-              ],
+          const BrandHero(
+            title: 'Settings',
+            subtitle: 'Notifications and how the app looks.',
+            portrait: false,
+          ),
+          SectionCard(
+            title: 'Notifications',
+            trailing: ToneIcon(
+              icon: Icons.notifications_none_rounded,
+              tone: t.info,
+            ),
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Push notifications'),
+              subtitle:
+                  const Text('Receive announcements, due dates, and grades.'),
+              value: pushEnabled,
+              onChanged: (v) async {
+                if (v) {
+                  await OneSignal.Notifications.requestPermission(true);
+                  OneSignal.User.pushSubscription.optIn();
+                } else {
+                  OneSignal.User.pushSubscription.optOut();
+                }
+                await cache.setBool('settings.push', v);
+                (context as Element).markNeedsBuild();
+              },
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          PremiumCard(
-            padding: EdgeInsets.zero,
+          SectionCard(
+            title: 'Appearance',
+            trailing: ToneIcon(icon: Icons.palette_outlined, tone: t.info),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RadioListTile<ThemeMode>(
-                  title: const Text('System theme'),
-                  value: ThemeMode.system,
-                  groupValue: mode,
-                  onChanged: (v) =>
-                      ref.read(themeModeProvider.notifier).set(v!),
+                const MutedText(
+                  'Light, dark, or follow the phone. The website uses the '
+                  'same choice.',
+                  maxLines: 2,
                 ),
-                RadioListTile<ThemeMode>(
-                  title: const Text('Light'),
-                  value: ThemeMode.light,
-                  groupValue: mode,
-                  onChanged: (v) =>
-                      ref.read(themeModeProvider.notifier).set(v!),
-                ),
-                RadioListTile<ThemeMode>(
-                  title: const Text('Dark'),
-                  value: ThemeMode.dark,
-                  groupValue: mode,
-                  onChanged: (v) =>
-                      ref.read(themeModeProvider.notifier).set(v!),
+                const SizedBox(height: 14),
+                SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      label: Text('System'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      label: Text('Light'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      label: Text('Dark'),
+                    ),
+                  ],
+                  selected: {mode},
+                  onSelectionChanged: (v) =>
+                      ref.read(themeModeProvider.notifier).set(v.first),
                 ),
               ],
             ),

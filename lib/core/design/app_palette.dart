@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'app_colors.dart';
+import 'tokens.dart';
 
 /// Surface and text colours that resolve against the active brightness.
 ///
@@ -69,50 +69,27 @@ class AppPalette {
 
   final bool isDark;
 
-  /// Exactly today's light values, by reference. Do not inline the hex.
-  static const light = AppPalette(
-    background: AppColors.background,
-    surface: AppColors.surface,
-    surfaceAlt: AppColors.surface,
-    surfaceTinted: AppColors.primarySurface,
-    divider: AppColors.divider,
-    shadow: AppColors.shadow,
-    textPrimary: AppColors.textPrimary,
-    textSecondary: AppColors.textSecondary,
-    textHint: AppColors.textHint,
-    onBrand: AppColors.textOnPrimary,
-    successBg: AppColors.successLight,
-    warningBg: AppColors.warningLight,
-    dangerBg: AppColors.dangerLight,
-    infoBg: AppColors.infoLight,
-    isDark: false,
-  );
+  /// The website's tokens, so screens on `context.palette` follow them.
+  static AppPalette _from(AppTokens t) => AppPalette(
+        background: t.bg,
+        surface: t.surface,
+        surfaceAlt: t.surface2,
+        surfaceTinted: t.selected,
+        divider: t.border,
+        shadow: t.shadowCard.first.color,
+        textPrimary: t.text,
+        textSecondary: t.textSecondary,
+        textHint: t.textDisabled,
+        onBrand: t.onHero,
+        successBg: t.success.bg,
+        warningBg: t.warning.bg,
+        dangerBg: t.danger.bg,
+        infoBg: t.info.bg,
+        isDark: t.isDark,
+      );
 
-  /// Navy-tinted rather than neutral grey, so the dark theme still reads as
-  /// this brand and not as a generic Material dark. The steps are deliberate:
-  /// background is the darkest, surface sits one step above it so a card has
-  /// an edge without needing a border, and surfaceAlt one above that.
-  static const dark = AppPalette(
-    background: Color(0xFF0A1120),
-    surface: Color(0xFF141F35),
-    surfaceAlt: Color(0xFF1B2A44),
-    surfaceTinted: Color(0xFF22334F),
-    divider: Color(0xFF2A3A57),
-    shadow: Color(0x66000000),
-    // Not pure white. #FFFFFF on a dark field haloes badly on OLED and is the
-    // usual reason dark text looks "buzzy"; a hair off reads cleaner.
-    textPrimary: Color(0xFFEDF1F7),
-    textSecondary: Color(0xFFA3AEC2),
-    textHint: Color(0xFF6E7A90),
-    onBrand: AppColors.textOnPrimary,
-    // The light-mode pastels (#E6F6F0 etc.) are near-white and would blaze on
-    // a dark card, so dark uses a low-alpha wash of the same semantic hue.
-    successBg: Color(0x2610B981),
-    warningBg: Color(0x26D9930B),
-    dangerBg: Color(0x26E05252),
-    infoBg: Color(0x261E88E5),
-    isDark: true,
-  );
+  static final light = _from(AppTokens.light);
+  static final dark = _from(AppTokens.dark);
 
   static AppPalette of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? dark : light;

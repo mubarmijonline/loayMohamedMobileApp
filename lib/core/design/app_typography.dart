@@ -1,156 +1,68 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import 'app_colors.dart';
+import 'tokens.dart';
 
+/// The website's type: one face, Google Sans, bundled in `assets/fonts/`.
+///
+/// Sizes follow the website's `theme.ts` (h1 2.25rem ... caption 0.75rem at a
+/// 16 px root), weight 500 for headings, no letter-spacing, no uppercase
+/// buttons. Numbers that line up (marks, totals) use [tabular].
 class AppTypography {
   AppTypography._();
 
-  /// Body copy — `--mj-font`. Installed as the theme's default `fontFamily`
-  /// so even inline `TextStyle(...)` calls inherit it.
-  static String get fontFamily => GoogleFonts.dmSans().fontFamily!;
+  static const String fontFamily = 'GoogleSans';
 
-  /// Headings, buttons, chips, stat numerals, card names — `--mj-font-display`.
-  static String get displayFamily =>
-      GoogleFonts.bricolageGrotesque().fontFamily!;
+  /// Google Sans has no Arabic glyphs; an Arabic name or message falls back
+  /// per glyph to the phone's own Arabic font (as the website falls back to
+  /// the browser's), so nothing is downloaded at run time.
+  static const List<String> fallbacks = [
+    'Apple Color Emoji',
+    'Noto Color Emoji',
+  ];
 
-  /// Kickers, eyebrows and spec labels — `--mj-font-mono`.
-  static String get monoFamily => GoogleFonts.jetBrainsMono().fontFamily!;
+  /// Figures that line up in columns.
+  static const tabular = [FontFeature.tabularFigures()];
 
-  /// Arabic / RTL — `--mj-font-ar`.
-  ///
-  /// Wired as a *fallback* rather than a separate theme: neither Bricolage
-  /// Grotesque nor DM Sans ships Arabic glyphs, so without this an Arabic
-  /// string renders as tofu boxes. As a fallback it kicks in per-glyph, which
-  /// also handles a mixed Arabic/Latin line correctly.
-  static String get arabicFamily => GoogleFonts.notoKufiArabic().fontFamily!;
-
-  /// Arabic first, then the platform emoji fonts, so an emoji a teacher types
-  /// into an announcement has somewhere to come from. Flag emoji are beyond
-  /// rescue on iOS 26 — the country picker spells the country out instead.
-  static List<String> get fallbacks =>
-      [arabicFamily, 'Apple Color Emoji', 'Noto Color Emoji'];
-
-  /// A monospaced label style for kickers and eyebrows.
-  static TextStyle kicker({Color? color}) => GoogleFonts.jetBrainsMono(
-        fontSize: 11,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.8,
-        height: 1.4,
+  /// Small uppercase label, as the website's table heads.
+  static TextStyle kicker({Color? color}) => TextStyle(
+        fontFamily: fontFamily,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.96,
+        height: 1.35,
         color: color,
       );
 
   static TextTheme build(Brightness brightness) {
-    final base = brightness == Brightness.dark
-        ? Typography.whiteMountainView
-        : Typography.blackMountainView;
-
-    // Two typefaces with distinct jobs: Bricolage Grotesque carries the
-    // display/title/label roles (headings, buttons, chips, stat numerals),
-    // DM Sans carries body copy. Both fall back to Noto Kufi Arabic so Arabic
-    // text renders instead of tofu.
-    final body =
-        GoogleFonts.dmSansTextTheme(base).apply(fontFamilyFallback: fallbacks);
-    final heading = GoogleFonts.bricolageGrotesqueTextTheme(base)
-        .apply(fontFamilyFallback: fallbacks);
-
-    return body
-        .copyWith(
-          // ── Display: huge stat numbers (2.3x, 12, +12%) ─────────────────
-          displayLarge: heading.displayLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-            height: 1.15,
-          ),
-          displayMedium: heading.displayMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-            height: 1.15,
-          ),
-          displaySmall: heading.displaySmall?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.4,
-            height: 1.2,
-          ),
-          // ── Headline: section headers (Resume Course, Progress Snap) ───
-          headlineLarge: heading.headlineLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-            height: 1.2,
-          ),
-          headlineMedium: heading.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-            height: 1.2,
-          ),
-          headlineSmall: heading.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-            height: 1.25,
-          ),
-          // ── Title: card titles, names ──────────────────────────────────
-          titleLarge: heading.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-            height: 1.3,
-            letterSpacing: -0.2,
-          ),
-          titleMedium: heading.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-            fontSize: 17,
-            height: 1.3,
-          ),
-          titleSmall: heading.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            fontSize: 14,
-            height: 1.35,
-          ),
-          // ── Body: descriptions, paragraphs ─────────────────────────────
-          bodyLarge: body.bodyLarge?.copyWith(
-            fontWeight: FontWeight.w400,
-            fontSize: 15,
-            height: 1.5,
-          ),
-          bodyMedium: body.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w400,
-            fontSize: 14,
-            height: 1.5,
-          ),
-          bodySmall: body.bodySmall?.copyWith(
-            fontWeight: FontWeight.w400,
-            fontSize: 13,
-            height: 1.5,
-          ),
-          // ── Labels: buttons, pills, nav ────────────────────────────────
-          labelLarge: heading.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-            fontSize: 15,
-            height: 1.3,
-            letterSpacing: 0.1,
-          ),
-          labelMedium: heading.labelMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-            fontSize: 13,
-            height: 1.35,
-          ),
-          // Kickers, eyebrows and spec labels — the mono role. Slightly wider
-          // tracking because JetBrains Mono is already monospaced and reads
-          // tight at this size.
-          labelSmall: GoogleFonts.jetBrainsMono(
-            textStyle: heading.labelSmall,
-            fontWeight: FontWeight.w500,
-            fontSize: 11,
-            height: 1.35,
-            letterSpacing: 0.5,
-          ),
-        )
-        .apply(
-          bodyColor: brightness == Brightness.dark
-              ? AppColors.surface
-              : AppColors.textPrimary,
-          displayColor: brightness == Brightness.dark
-              ? AppColors.surface
-              : AppColors.textPrimary,
+    final t = brightness == Brightness.dark ? AppTokens.dark : AppTokens.light;
+    TextStyle s(double size, FontWeight w, double h) => TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: fallbacks,
+          fontSize: size,
+          fontWeight: w,
+          height: h,
+          letterSpacing: 0,
+          color: t.text,
         );
+    return TextTheme(
+      displayLarge: s(44, FontWeight.w500, 1.1),
+      displayMedium: s(40, FontWeight.w500, 1.12),
+      displaySmall: s(36, FontWeight.w500, 1.15), // h1
+      headlineLarge: s(32, FontWeight.w500, 1.2),
+      headlineMedium: s(28, FontWeight.w500, 1.2), // h2
+      headlineSmall: s(24, FontWeight.w500, 1.25), // h3
+      titleLarge: s(20, FontWeight.w500, 1.3), // h4
+      titleMedium: s(18, FontWeight.w500, 1.3), // h5
+      titleSmall: s(16, FontWeight.w500, 1.35), // h6
+      bodyLarge: s(15, FontWeight.w400, 1.5), // body1
+      bodyMedium: s(14, FontWeight.w400, 1.5), // body2
+      bodySmall: s(12, FontWeight.w400, 1.35), // caption
+      labelLarge: s(15, FontWeight.w600, 1.3), // buttons
+      labelMedium: s(13, FontWeight.w600, 1.3), // chips
+      labelSmall: s(11, FontWeight.w500, 1.3), // nav labels
+    ).apply(
+      bodyColor: t.text,
+      displayColor: t.text,
+    );
   }
 }

@@ -75,25 +75,23 @@ Each milestone = backend `/api/v1` twin + tests in loay_mohamed, then the app
 screen + widget test here. Files in `docs/milestones/`. One store build at
 the end, after build 14 clears review.
 
-1. `01-cleanup` - done (uncommitted): Cloudflare Stream code removed.
-2. `02-r2-delivery` - done (uncommitted): S13, see its milestone file.
-3. `03-exams-and-marking` - S4, S6, S9: exams tab, grade letters, breakdown, comments.
-4. `04-uploads` - S7: upload in pieces, remove a file.
-5. `05-pdfs-and-past-papers` - S1, S2.
-6. `06-attendance-checkin` - S3.
-7. `07-self-marking` - S5.
-8. `08-classes-and-profile` - S8, S10, S11, S12.
-9. `09-parent-exams-homework` - P2, P3.
-10. `10-parent-learning-attendance` - P1, P4, P5.
-11. `11-parent-reports-profile` - P6, P7.
-12. `12-ui-revamp` - asked 2026-12-10: the whole app redesigned to look like
-    the website (its palette, type and components; responsive phone and
-    tablet; easier to use). Starts with a functional `docs/PRD.md` and a
-    design pass. Ordering against 03-11 to agree with the owner: doing the
-    look first means the new screens are built once, in the new style.
-13. `13-iphone-xtool` - asked 2026-12-10: build and install on the owner's
-    iPhone with xtool. Needs: xtool installed on this Linux machine, an Apple
-    ID for signing, the iPhone paired (USB or network). To verify then.
+1. `01-cleanup` - done 05b2d2c: Cloudflare Stream code removed.
+2. `02-r2-delivery` - done 05b2d2c (server fbf5ef12): S13, see its milestone file.
+3. `03-ui-revamp` - asked 2026-12-10: the whole app looks like the website.
+   Done before the feature milestones so their screens are built once, in the
+   new style. See its milestone file; `docs/PRD.md` is the functional spec.
+4. `04-exams-and-marking` - S4, S6, S9: exams tab, grade letters, breakdown, comments.
+5. `05-uploads` - S7: upload in pieces, remove a file.
+6. `06-pdfs-and-past-papers` - S1, S2.
+7. `07-attendance-checkin` - S3.
+8. `08-self-marking` - S5.
+9. `09-classes-and-profile` - S8, S10, S11, S12.
+10. `10-parent-exams-homework` - P2, P3.
+11. `11-parent-learning-attendance` - P1, P4, P5.
+12. `12-parent-reports-profile` - P6, P7.
+13. `13-iphone-xtool` - asked 2026-12-10: a step-by-step guide to build and
+    install on the owner's iPhone with xtool. First check xtool can build a
+    Flutter app at all (it is made for Swift packages), from its own docs.
 
 ## Open items to verify before each milestone
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design/app_spacing.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/error/failures.dart';
 
 /// Renders an error state with an optional Retry button. When the error is a
@@ -34,7 +35,7 @@ class SectionError extends StatelessWidget {
       child: Column(
         children: [
           Icon(Icons.error_outline_rounded,
-              size: 40, color: theme.colorScheme.error),
+              size: 40, color: context.tokens.danger.fg),
           const SizedBox(height: AppSpacing.sm),
           Text(message,
               textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),

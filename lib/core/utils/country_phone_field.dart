@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../design/app_colors.dart';
 import '../design/app_spacing.dart';
+import '../design/tokens.dart';
 import 'countries.dart';
 import '../../core/design/app_palette.dart';
 
@@ -89,16 +90,19 @@ class _CountryPickerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    // Same height, fill, border and radius as the theme's text fields, so the
+    // pill and the number field read as one control.
     return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(10),
       onTap: onPick,
       child: Container(
-        height: 56,
+        height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: context.palette.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: context.palette.divider),
+          color: t.isDark ? t.surface2 : t.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: t.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

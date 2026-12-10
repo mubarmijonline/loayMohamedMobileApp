@@ -2,19 +2,20 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/design/app_colors.dart';
+import '../../core/design/app_back_button.dart';
 import '../../core/design/app_spacing.dart';
-import '../../core/design/components.dart';
+import '../../core/design/layout.dart';
+import '../../core/design/surfaces.dart';
+import '../../core/design/tokens.dart';
 import '../../core/env/app_env.dart';
 import '../../core/error/failures.dart';
 import '../../core/utils/countries.dart';
 import '../../core/utils/country_phone_field.dart';
 import '../../core/utils/legal_links.dart';
 import '../auth/presentation/auth_controller.dart';
-import '../../core/design/app_palette.dart';
+import '../auth/domain/student_user.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -74,10 +75,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _signOut() async {
+    final t = context.tokens;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('You will need to sign in again to continue.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(_, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: t.danger.fg,
+              foregroundColor: t.onTone,
+            ),
+            onPressed: () => Navigator.pop(_, true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref.read(authControllerProvider.notifier).logout();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
-    final theme = Theme.of(context);
+    final t = context.tokens;
     final initials = (user?.name.trim().isNotEmpty == true)
         ? user!.name
             .trim()
@@ -87,199 +116,136 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             .join()
             .toUpperCase()
         : 'S';
+    String orDash(String? v) => (v ?? '').trim().isEmpty ? 'Not set' : v!;
 
-    return Scaffold(
-      // Defer to theme.scaffoldBackgroundColor so dark mode is honoured.
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            elevation: 0,
-            expandedHeight: 280,
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            // The theme's AppBarTheme sets titleTextStyle and iconTheme
-            // explicitly, and both beat foregroundColor — so the title and
-            // the gear rendered near-black on this navy header. They are
-            // set here as well, with a status bar both platforms read.
-            titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-            iconTheme: const IconThemeData(color: Colors.white),
-            actionsIconTheme: const IconThemeData(color: Colors.white),
-            systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: Colors.transparent,
+    final body = PageScroll(
+      children: [
+        _Header(
+          user: user,
+          initials: initials,
+          uploading: _uploading,
+          onPickAvatar: _pickAndUploadAvatar,
+        ),
+        _Section(
+          icon: Icons.badge_outlined,
+          title: 'About you',
+          action: OutlinedButton.icon(
+            onPressed: () =>
+                Navigator.of(context).pushNamed('/complete-profile'),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit'),
+          ),
+          children: [
+            _Field(label: 'Full name', value: orDash(user?.name)),
+            _Field(label: 'School', value: orDash(user?.school)),
+            _Field(
+              label: 'Grade',
+              value: user?.grade == null ? 'Not set' : 'Grade ${user!.grade}',
             ),
-            title: const Text('Profile'),
-            actions: [
-              IconButton(
-                tooltip: 'Settings',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () => Navigator.of(context).pushNamed('/settings'),
+          ],
+        ),
+        _Section(
+          icon: Icons.lock_outline_rounded,
+          title: 'Signing in',
+          note: 'These sign you in, so changing one asks for your password.',
+          children: [
+            _Field(
+              label: 'Mobile',
+              value: orDash(user?.phone),
+              onChange: () => _editPhone(context, ref, user?.phone),
+            ),
+            _Field(label: 'Email', value: orDash(user?.email)),
+            _Field(
+              label: 'Password',
+              value: (user?.hasPassword ?? true) ? 'Set' : 'Not set',
+              onChange: () => _changePassword(context, ref),
+            ),
+          ],
+        ),
+        if ((user?.parentPhone ?? '').isNotEmpty)
+          _Section(
+            icon: Icons.family_restroom_rounded,
+            title: 'Parent contact',
+            note: 'Your reports go to this number. To change it, message '
+                "your teacher's team.",
+            children: [
+              _Field(label: "Parent's WhatsApp", value: user!.parentPhone!),
+            ],
+          ),
+        Glass(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              _MenuTile(
+                icon: Icons.tune_rounded,
+                tone: t.info,
+                title: 'App settings',
+                subtitle: 'Notifications and appearance',
+                onTap: () => Navigator.of(context).pushNamed('/settings'),
+              ),
+              Divider(height: 1, color: t.border),
+              _MenuTile(
+                icon: Icons.privacy_tip_outlined,
+                tone: t.neutral,
+                title: 'Privacy policy',
+                subtitle: 'What we collect and why',
+                onTap: () => LegalLinks.open(context, LegalLinks.privacyPolicy),
               ),
             ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: _Header(
-                user: user,
-                initials: initials,
-                uploading: _uploading,
-                onPickAvatar: _pickAndUploadAvatar,
-              ),
-            ),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if ((user?.school ?? '').isNotEmpty || user?.grade != null)
-                    _InfoStrip(user: user),
-                  const SizedBox(height: AppSpacing.lg),
-                  const _SectionLabel('Account'),
-                  const SizedBox(height: AppSpacing.sm),
-                  PremiumCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        _MenuTile(
-                          icon: Icons.person_outline_rounded,
-                          color: AppColors.primary,
-                          title: 'Edit profile',
-                          subtitle: 'Name, school, grade & photo',
-                          onTap: () => Navigator.of(context)
-                              .pushNamed('/complete-profile'),
-                        ),
-                        const _ThinDivider(),
-                        _MenuTile(
-                          icon: Icons.phone_iphone_rounded,
-                          color: AppColors.info,
-                          title: 'Change mobile number',
-                          subtitle: user?.phone ?? 'Not set',
-                          onTap: () => _editPhone(context, ref, user?.phone),
-                        ),
-                        const _ThinDivider(),
-                        _MenuTile(
-                          icon: Icons.lock_outline_rounded,
-                          color: AppColors.warning,
-                          title: 'Change password',
-                          subtitle: 'Update your sign-in password',
-                          onTap: () => _changePassword(context, ref),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  const _SectionLabel('Preferences'),
-                  const SizedBox(height: AppSpacing.sm),
-                  PremiumCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        _MenuTile(
-                          icon: Icons.tune_rounded,
-                          color: AppColors.accent,
-                          title: 'App settings',
-                          subtitle: 'Notifications, language & more',
-                          onTap: () =>
-                              Navigator.of(context).pushNamed('/settings'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  const _SectionLabel('About'),
-                  const SizedBox(height: AppSpacing.sm),
-                  PremiumCard(
-                    padding: EdgeInsets.zero,
-                    child: _MenuTile(
-                      icon: Icons.privacy_tip_outlined,
-                      color: AppColors.secondary,
-                      title: 'Privacy policy',
-                      subtitle: 'What we collect and why',
-                      onTap: () =>
-                          LegalLinks.open(context, LegalLinks.privacyPolicy),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  PremiumCard(
-                    padding: EdgeInsets.zero,
-                    child: _MenuTile(
-                      icon: Icons.logout_rounded,
-                      color: AppColors.danger,
-                      title: 'Sign out',
-                      subtitle: 'You can sign back in any time',
-                      destructive: true,
-                      onTap: () async {
-                        final ok = await showDialog<bool>(
-                          context: context,
-                          builder: (_) => AlertDialog(
-                            title: const Text('Sign out?'),
-                            content: const Text(
-                              'You will need to sign in again to continue.',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(_, false),
-                                child: const Text('Cancel'),
-                              ),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.danger,
-                                ),
-                                onPressed: () => Navigator.pop(_, true),
-                                child: const Text('Sign out'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (ok == true) {
-                          await ref
-                              .read(authControllerProvider.notifier)
-                              .logout();
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  // Apple 5.1.1(v) and Google Play both require deletion to be
-                  // reachable in-app for any account that can be created
-                  // in-app. A card of its own, so it is never mistaken for
-                  // Sign out.
-                  PremiumCard(
-                    padding: EdgeInsets.zero,
-                    child: _MenuTile(
-                      icon: Icons.delete_forever_rounded,
-                      color: AppColors.danger,
-                      title: 'Delete account',
-                      subtitle: 'Permanently remove your account and data',
-                      destructive: true,
-                      onTap: () => _deleteAccount(
-                        context,
-                        ref,
-                        hasPassword: user?.hasPassword ?? true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  Center(
-                    child: Text(
-                      'Loay Motawie',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.45)),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                ],
+        ),
+        Glass(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              _MenuTile(
+                icon: Icons.logout_rounded,
+                tone: t.danger,
+                title: 'Sign out',
+                subtitle: 'You can sign back in any time',
+                destructive: true,
+                onTap: _signOut,
               ),
-            ),
+              Divider(height: 1, color: t.border),
+              // Apple 5.1.1(v) and Google Play both require deletion to be
+              // reachable in-app for any account that can be created in-app.
+              _MenuTile(
+                icon: Icons.delete_forever_rounded,
+                tone: t.danger,
+                title: 'Delete account',
+                subtitle: 'Permanently remove your account and data',
+                destructive: true,
+                onTap: () => _deleteAccount(
+                  context,
+                  ref,
+                  hasPassword: user?.hasPassword ?? true,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
+        Center(
+          child: Text(
+            'Loay Motawie',
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: t.textDisabled),
+          ),
+        ),
+      ],
+    );
+
+    // Opened on its own (the /profile route), not as a tab.
+    final standalone = ModalRoute.of(context)?.canPop ?? false;
+    if (!standalone) return body;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        leading: const AppBackButton(onDark: false),
+        leadingWidth: 64,
       ),
+      body: body,
     );
   }
 
@@ -376,10 +342,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: context.tokens.surface,
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (sheetCtx, setSheet) {
@@ -401,30 +364,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 5,
-                          margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                          decoration: BoxDecoration(
-                            color: context.palette.divider,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
-                      ),
                       Row(
                         children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppColors.danger.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.delete_forever_rounded,
-                              color: AppColors.danger,
-                            ),
+                          ToneIcon(
+                            icon: Icons.delete_forever_rounded,
+                            tone: sheetCtx.tokens.danger,
+                            size: 44,
                           ),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
@@ -433,14 +378,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               children: [
                                 Text(
                                   'Delete account',
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                  style: theme.textTheme.titleLarge,
                                 ),
                                 Text(
                                   'This cannot be undone.',
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: AppColors.danger,
+                                    color: sheetCtx.tokens.danger.fg,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -502,7 +445,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         Text(
                           error!,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.danger,
+                            color: sheetCtx.tokens.danger.fg,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -523,8 +466,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             flex: 2,
                             child: FilledButton.icon(
                               style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.danger,
-                                foregroundColor: Colors.white,
+                                backgroundColor: sheetCtx.tokens.danger.fg,
+                                foregroundColor: sheetCtx.tokens.onTone,
                               ),
                               onPressed: busy
                                   ? null
@@ -564,12 +507,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       }
                                     },
                               icon: busy
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 18,
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2.2,
-                                        color: Colors.white,
+                                        color: sheetCtx.tokens.onPrimary,
                                       ),
                                     )
                                   : const Icon(
@@ -626,10 +569,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: context.tokens.surface,
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (sheetCtx, setSheet) {
@@ -652,30 +592,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 5,
-                          margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                          decoration: BoxDecoration(
-                            color: context.palette.divider,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
-                      ),
                       Row(
                         children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppColors.warning.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              Icons.lock_outline_rounded,
-                              color: AppColors.warning,
-                            ),
+                          ToneIcon(
+                            icon: Icons.lock_outline_rounded,
+                            tone: sheetCtx.tokens.warning,
+                            size: 44,
                           ),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
@@ -684,17 +606,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               children: [
                                 Text(
                                   'Change password',
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                  style: theme.textTheme.titleLarge,
                                 ),
                                 Text(
                                   'Pick a strong new password.',
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 0.65),
+                                    color: sheetCtx.tokens.textSecondary,
                                   ),
                                 ),
                               ],
@@ -826,12 +743,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       }
                                     },
                               icon: busy
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 18,
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2.2,
-                                        color: Colors.white,
+                                        color: sheetCtx.tokens.onPrimary,
                                       ),
                                     )
                                   : const Icon(
@@ -860,6 +777,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 }
 
+/// The website's student card: the brand wash, our mark and "Student card",
+/// the photo (tap the camera to change it), the name, school and grade, and
+/// the email.
 class _Header extends StatelessWidget {
   const _Header({
     required this.user,
@@ -868,116 +788,141 @@ class _Header extends StatelessWidget {
     required this.onPickAvatar,
   });
 
-  final dynamic user;
+  final StudentUser? user;
   final String initials;
   final bool uploading;
   final VoidCallback onPickAvatar;
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
     // Resolve relative paths (e.g. "/uploads/avatars/x.jpg") to an absolute
     // URL the platform image loader can fetch.
-    final rawAvatar = (user?.avatarUrl ?? '') as String;
-    final avatarUrl = AppEnv.I.resolveMediaUrl(rawAvatar) ?? '';
-    return Container(
-      decoration: const BoxDecoration(gradient: AppColors.primaryGradient),
-      child: SafeArea(
-        bottom: false,
+    final avatarUrl = AppEnv.I.resolveMediaUrl(user?.avatarUrl ?? '') ?? '';
+    final details = [
+      if ((user?.grade ?? '').toString().isNotEmpty) 'Grade ${user!.grade}',
+      if ((user?.school ?? '').isNotEmpty) user!.school!,
+    ].join(', ');
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: DecoratedBox(
+        decoration: BoxDecoration(gradient: t.heroGradient),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            56,
-            AppSpacing.lg,
-            AppSpacing.lg,
-          ),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Image.asset(
+                      'assets/images/loay-logo-128.webp',
+                      height: 26,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Mr. Loay Motawie',
+                      style: text.titleSmall?.copyWith(
+                        color: t.onHero,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Student card',
+                    style: text.bodyMedium?.copyWith(color: t.onHeroMuted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
               Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Container(
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.5),
-                        width: 3,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.18),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                      color: t.onHeroLine,
+                      border: Border.all(color: t.onHeroMuted, width: 2),
                     ),
                     child: CircleAvatar(
-                      radius: 44,
-                      backgroundColor: Colors.white.withValues(alpha: 0.18),
+                      radius: 42,
+                      backgroundColor: t.onHeroLine,
                       backgroundImage:
                           avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
                       child: avatarUrl.isEmpty
                           ? Text(
                               initials,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 28,
+                              style: text.headlineMedium?.copyWith(
+                                color: t.onHero,
+                                fontWeight: FontWeight.w500,
                               ),
                             )
                           : null,
                     ),
                   ),
                   Positioned(
-                    right: -2,
-                    bottom: -2,
+                    right: -4,
+                    bottom: -4,
                     child: Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(),
-                      elevation: 4,
+                      color: t.surface,
+                      shape: CircleBorder(side: BorderSide(color: t.border)),
                       child: InkWell(
                         customBorder: const CircleBorder(),
                         onTap: uploading ? null : onPickAvatar,
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: uploading
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Center(
+                            child: uploading
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                    ),
+                                  )
+                                : Icon(
+                                    Icons.camera_alt_rounded,
+                                    size: 20,
+                                    color: t.primary,
+                                    semanticLabel: 'Change photo',
                                   ),
-                                )
-                              : const Icon(
-                                  Icons.camera_alt_rounded,
-                                  size: 18,
-                                  color: AppColors.primary,
-                                ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: 16),
               Text(
-                user?.name ?? '-',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 20,
-                ),
-                textAlign: TextAlign.center,
+                (user?.name ?? '').isEmpty ? '-' : user!.name,
+                style: text.headlineMedium?.copyWith(color: t.onHero),
               ),
-              const SizedBox(height: 4),
-              Text(
-                user?.email ?? '-',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.8),
-                  fontSize: 13,
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  details,
+                  style: text.bodyLarge?.copyWith(color: t.onHeroMuted),
                 ),
-                textAlign: TextAlign.center,
-              ),
+              ],
+              if ((user?.email ?? '').isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  user!.email,
+                  style: text.bodyLarge?.copyWith(color: t.onHeroMuted),
+                ),
+              ],
             ],
           ),
         ),
@@ -986,135 +931,83 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _InfoStrip extends StatelessWidget {
-  const _InfoStrip({required this.user});
-  final dynamic user;
-
-  @override
-  Widget build(BuildContext context) {
-    final tiles = <Widget>[];
-    if (user?.grade != null) {
-      tiles.add(
-        _InfoTile(
-          icon: Icons.school_rounded,
-          label: 'Grade',
-          value: '${user!.grade}',
-        ),
-      );
-    }
-    if ((user?.school ?? '').isNotEmpty) {
-      tiles.add(
-        _InfoTile(
-          icon: Icons.business_rounded,
-          label: 'School',
-          value: user!.school!,
-        ),
-      );
-    }
-    if ((user?.parentPhone ?? '').isNotEmpty) {
-      tiles.add(
-        _InfoTile(
-          icon: Icons.family_restroom_rounded,
-          label: 'Parent',
-          value: user!.parentPhone!,
-        ),
-      );
-    }
-    return Row(
-      children: [
-        for (var i = 0; i < tiles.length; i++) ...[
-          if (i > 0) const SizedBox(width: AppSpacing.sm),
-          Expanded(child: tiles[i]),
-        ],
-      ],
-    );
-  }
-}
-
-class _InfoTile extends StatelessWidget {
-  const _InfoTile({
+/// A titled glass section of label/value rows, as the website's profile.
+class _Section extends StatelessWidget {
+  const _Section({
     required this.icon,
-    required this.label,
-    required this.value,
+    required this.title,
+    required this.children,
+    this.note,
+    this.action,
   });
 
   final IconData icon;
-  final String label;
-  final String value;
+  final String title;
+  final String? note;
+  final Widget? action;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.4)),
-      ),
+    final t = context.tokens;
+    return Glass(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: scheme.onSurface),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.65),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+          Row(
+            children: [
+              ToneIcon(icon: icon, tone: t.info, size: 44),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
               ),
-            ),
+              if (action != null) action!,
+            ],
           ),
+          if (note != null) ...[
+            const SizedBox(height: 10),
+            MutedText(note!, maxLines: 3),
+          ],
+          const SizedBox(height: 8),
+          for (final (i, c) in children.indexed) ...[
+            if (i > 0) Divider(height: 1, color: t.border),
+            c,
+          ],
         ],
       ),
     );
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-  final String text;
+class _Field extends StatelessWidget {
+  const _Field({required this.label, required this.value, this.onChange});
+
+  final String label;
+  final String value;
+  final VoidCallback? onChange;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          color:
-              Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
-        ),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MutedText(label),
+                const SizedBox(height: 2),
+                Text(value, style: Theme.of(context).textTheme.titleSmall),
+              ],
+            ),
+          ),
+          if (onChange != null)
+            TextButton(onPressed: onChange, child: const Text('Change')),
+        ],
       ),
     );
   }
@@ -1123,7 +1016,7 @@ class _SectionLabel extends StatelessWidget {
 class _MenuTile extends StatelessWidget {
   const _MenuTile({
     required this.icon,
-    required this.color,
+    required this.tone,
     required this.title,
     this.subtitle,
     this.destructive = false,
@@ -1131,7 +1024,7 @@ class _MenuTile extends StatelessWidget {
   });
 
   final IconData icon;
-  final Color color;
+  final Tone tone;
   final String title;
   final String? subtitle;
   final bool destructive;
@@ -1139,77 +1032,33 @@ class _MenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.md,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: color, size: 20),
-            ),
-            const SizedBox(width: AppSpacing.md),
+            ToneIcon(icon: icon, tone: tone, size: 40),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: destructive
-                          ? AppColors.danger
-                          : Theme.of(context).colorScheme.onSurface,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: destructive ? t.danger.fg : t.text,
+                        ),
                   ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ],
+                  if (subtitle != null) MutedText(subtitle!),
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.45),
-            ),
+            Icon(Icons.chevron_right_rounded, color: t.textDisabled),
           ],
         ),
       ),
     );
   }
-}
-
-class _ThinDivider extends StatelessWidget {
-  const _ThinDivider();
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        child: Divider(height: 1, color: context.palette.divider),
-      );
 }

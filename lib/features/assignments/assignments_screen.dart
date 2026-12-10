@@ -2,214 +2,378 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/design/app_colors.dart';
-import '../../core/design/app_palette.dart';
-import '../../core/design/app_spacing.dart';
 import '../../core/design/components.dart';
+import '../../core/design/layout.dart';
+import '../../core/design/surfaces.dart';
+import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../_shared/models.dart';
+import '../_shared/status.dart';
 import '../providers.dart';
 
+/// Tasks, as the website's Assignments and Exams pages in one tab: work
+/// grouped by where it stands, a calendar tile coloured to match, and for
+/// exams a strip of results.
 class AssignmentsScreen extends ConsumerStatefulWidget {
   const AssignmentsScreen({super.key, this.type});
-  final String? type; // 'homework' | 'quiz' | null
+
+  /// 'homework' or 'quiz' to open on; homework by default.
+  final String? type;
+
   @override
   ConsumerState<AssignmentsScreen> createState() => _AssignmentsScreenState();
 }
 
 class _AssignmentsScreenState extends ConsumerState<AssignmentsScreen> {
-  late String? _type = widget.type;
+  late bool _exams = widget.type == 'quiz';
 
   @override
   Widget build(BuildContext context) {
-    final list = ref.watch(assignmentsProvider(_type));
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_type == 'quiz' ? 'Quizzes' : 'Assignments'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.xs,
+    final all = ref.watch(assignmentsProvider(null));
+    final items = (all.valueOrNull ?? const <Assignment>[])
+        .where((a) => isExam(a) == _exams)
+        .toList();
+    final open = items.where((a) => !a.isSubmitted).toList();
+    final overdue = open.where((a) => a.isOverdue).length;
+    final done = items.length - open.length;
+    final stat = open.isEmpty
+        ? 'All caught up · $done done'
+        : '${open.length} to do${overdue > 0 ? ' · $overdue overdue' : ''}';
+
+    final body = PageScroll(
+      onRefresh: () async {
+        ref.invalidate(assignmentsProvider(null));
+        await ref
+            .read(assignmentsProvider(null).future)
+            .catchError((_) => <Assignment>[]);
+      },
+      children: [
+        BrandHero(
+          title: _exams ? 'Exams' : 'Homework',
+          subtitle: _exams
+              ? 'Exams and assessments from your courses.'
+              : 'Homework from your courses.',
+          stat: all.hasValue ? stat : null,
+        ),
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Homework')),
+            ButtonSegment(value: true, label: Text('Exams')),
+          ],
+          selected: {_exams},
+          onSelectionChanged: (s) => setState(() => _exams = s.first),
+        ),
+        if (all.isLoading && !all.hasValue)
+          const SkeletonBox(height: 260, radius: 16)
+        else if (all.hasError && !all.hasValue)
+          Glass(
+            child: ErrorStateView(
+              message: all.error is AppFailure
+                  ? (all.error! as AppFailure).message
+                  : 'Your work could not be loaded.',
+              onRetry: () => ref.invalidate(assignmentsProvider(null)),
             ),
-            child: Row(
+          )
+        else if (items.isEmpty)
+          Glass(
+            child: EmptyState(
+              title: _exams ? 'No exams yet' : 'No homework yet',
+              message: 'New work from your teacher will show here.',
+              icon: _exams ? Icons.fact_check_outlined : Icons.task_alt_rounded,
+            ),
+          )
+        else ...[
+          if (_exams) _Results(items: items),
+          for (final g in _groups(items)) _GroupCard(group: g),
+        ],
+      ],
+    );
+
+    // Opened on its own (the /assignments and /quizzes routes), not as a tab.
+    final standalone = ModalRoute.of(context)?.canPop ?? false;
+    if (!standalone) return body;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(title: Text(_exams ? 'Exams' : 'Homework')),
+      body: body,
+    );
+  }
+}
+
+class _Group {
+  _Group(this.title, this.items);
+  final String title;
+  final List<Assignment> items;
+}
+
+/// Overdue, This week, Later, No due date; then done work by month, newest
+/// first, as the website groups it.
+List<_Group> _groups(List<Assignment> items, {DateTime? now}) {
+  final today = DateUtils.dateOnly(now ?? DateTime.now());
+  final weekEnd = today.add(const Duration(days: 7));
+  final overdue = <Assignment>[];
+  final week = <Assignment>[];
+  final later = <Assignment>[];
+  final undated = <Assignment>[];
+  final doneByMonth = <DateTime, List<Assignment>>{};
+  for (final a in items) {
+    final due = a.dueAt?.toLocal();
+    if (a.isSubmitted) {
+      final at = a.submission?.submittedAt?.toLocal() ?? due ?? today;
+      doneByMonth.putIfAbsent(DateTime(at.year, at.month), () => []).add(a);
+    } else if (due == null) {
+      undated.add(a);
+    } else if (a.isOverdue) {
+      overdue.add(a);
+    } else if (due.isBefore(weekEnd)) {
+      week.add(a);
+    } else {
+      later.add(a);
+    }
+  }
+  int byDue(Assignment a, Assignment b) =>
+      (a.dueAt ?? today).compareTo(b.dueAt ?? today);
+  return [
+    if (overdue.isNotEmpty) _Group('Overdue', overdue..sort(byDue)),
+    if (week.isNotEmpty) _Group('This week', week..sort(byDue)),
+    if (later.isNotEmpty) _Group('Later', later..sort(byDue)),
+    if (undated.isNotEmpty) _Group('No due date', undated),
+    for (final m in doneByMonth.keys.toList()..sort((a, b) => b.compareTo(a)))
+      _Group(
+        'Done · ${DateFormat('MMMM y').format(m)}',
+        newestFirst(doneByMonth[m]!),
+      ),
+  ];
+}
+
+class _GroupCard extends StatelessWidget {
+  const _GroupCard({required this.group});
+  final _Group group;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      title: group.title,
+      trailing: ToneChip(
+        label: '${group.items.length}',
+        tone: context.tokens.neutral,
+        outlined: false,
+      ),
+      child: Column(
+        children: [
+          for (final (i, a) in group.items.indexed) ...[
+            if (i > 0) Divider(color: context.tokens.border),
+            _TaskRow(item: a),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A piece of work with a calendar tile coloured by where it stands, and a
+/// score ring once it is marked.
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({required this.item});
+  final Assignment item;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final status = WorkStatus.of(context, item);
+    final pct = percentOf(item);
+    final due = item.dueAt?.toLocal();
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => Navigator.of(context).pushNamed('/assignments/${item.id}'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            _CalendarTile(date: due, tone: status.tone),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  if ((item.subjectName ?? '').isNotEmpty)
+                    MutedText(item.subjectName!),
+                  const SizedBox(height: 6),
+                  ToneChip(label: status.label, tone: status.tone),
+                ],
+              ),
+            ),
+            if (pct != null) ...[
+              const SizedBox(width: 10),
+              ScoreRing(percent: pct, size: 50, stroke: 4, color: t.success.fg),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CalendarTile extends StatelessWidget {
+  const _CalendarTile({required this.date, required this.tone});
+  final DateTime? date;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final d = date;
+    return Container(
+      width: 52,
+      height: 56,
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tone.line),
+      ),
+      child: d == null
+          ? Icon(Icons.event_busy_outlined, color: tone.fg)
+          : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _FilterChip(
-                  label: 'All',
-                  selected: _type == null,
-                  onTap: () => setState(() => _type = null),
+                Text(
+                  DateFormat('MMM').format(d).toUpperCase(),
+                  style: text.labelSmall?.copyWith(
+                    color: tone.fg,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                  ),
                 ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Homework',
-                  selected: _type == 'homework',
-                  onTap: () => setState(() => _type = 'homework'),
-                ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Quiz',
-                  selected: _type == 'quiz',
-                  onTap: () => setState(() => _type = 'quiz'),
+                Text(
+                  '${d.day}',
+                  style: text.titleLarge?.copyWith(
+                    color: tone.fg,
+                    fontWeight: FontWeight.w600,
+                    height: 1.1,
+                  ),
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
-        color: AppColors.secondary,
-        onRefresh: () async => ref.refresh(assignmentsProvider(_type).future),
-        child: list.when(
-          loading: () => ListView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            children: List.generate(
-              4,
-              (_) => const Padding(
-                padding: EdgeInsets.only(bottom: AppSpacing.sm),
-                child: SkeletonBox(height: 96, radius: AppRadius.lg),
-              ),
-            ),
-          ),
-          error: (e, _) => CenteredScroll(
-            child: ErrorStateView(
-              message: e is AppFailure ? e.message : e.toString(),
-              onRetry: () => ref.invalidate(assignmentsProvider(_type)),
-            ),
-          ),
-          data: (items) => items.isEmpty
-              ? const CenteredScroll(
-                  child: EmptyState(
-                    title: 'Nothing here',
-                    message: 'You have no items in this category.',
-                    icon: Icons.assignment_outlined,
+    );
+  }
+}
+
+/// Latest (with its change), average and best, and a bar per marked exam,
+/// oldest to newest.
+class _Results extends StatelessWidget {
+  const _Results({required this.items});
+  final List<Assignment> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
+    final marked = newestFirst(items.where((a) => percentOf(a) != null))
+        .reversed
+        .take(8)
+        .toList();
+    if (marked.isEmpty) return const SizedBox.shrink();
+    final pcts = [for (final a in marked) percentOf(a)!];
+    final latest = pcts.last;
+    final change = pcts.length > 1 ? (latest - pcts[pcts.length - 2]).round() : 0;
+    final avg = pcts.reduce((a, b) => a + b) / pcts.length;
+    final best = pcts.reduce((a, b) => a > b ? a : b);
+
+    Widget fact(String label, String value, [Widget? extra]) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MutedText(label),
+              Row(
+                children: [
+                  Text(
+                    value,
+                    style: text.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  itemCount: items.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: AppSpacing.sm),
-                  itemBuilder: (_, i) => _AssignmentTile(item: items[i]),
-                ),
-        ),
-      ),
-    );
-  }
-}
+                  if (extra != null) extra,
+                ],
+              ),
+            ],
+          ),
+        );
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    // The selected chip used brand navy for its label on a navy-tinted fill,
-    // so in dark mode the active filter read as a bare checkmark with no
-    // word beside it — the opposite of the intended emphasis.
-    final active =
-        context.palette.isDark ? AppColors.accent : AppColors.primary;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      selectedColor:
-          active.withValues(alpha: context.palette.isDark ? 0.22 : 0.10),
-      checkmarkColor: active,
-      labelStyle: TextStyle(
-        color: selected
-            ? active
-            : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.85),
-        fontWeight: FontWeight.w600,
-      ),
-      onSelected: (_) => onTap(),
-    );
-  }
-}
-
-class _AssignmentTile extends StatelessWidget {
-  const _AssignmentTile({required this.item});
-  final Assignment item;
-
-  Color _statusColor() {
-    if (item.status == 'graded') return AppColors.success;
-    if (item.status == 'submitted') return AppColors.info;
-    if (item.isOverdue) return AppColors.danger;
-    return AppColors.warning;
-  }
-
-  String _statusLabel() {
-    if (item.status == 'graded') {
-      // No mark until the teacher releases it — an absent grade is not a zero
-      // (API_BRIEF §7).
-      final grade = item.visibleGrade;
-      final max = item.submission?.marking?.totalMax ?? item.maxScore;
-      if (item.awaitingRelease) return 'MARKED';
-      return grade != null && max != null ? 'GRADED · $grade/$max' : 'GRADED';
-    }
-    if (item.status == 'submitted') return 'SUBMITTED';
-    if (item.isOverdue) return 'OVERDUE';
-    return 'DUE';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final due = item.dueAt;
-    return PremiumCard(
-      onTap: () => Navigator.of(context).pushNamed('/assignments/${item.id}'),
+    return Glass(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(item.title, style: theme.textTheme.titleSmall),
+              fact(
+                'Latest',
+                '${latest.round()}%',
+                change == 0
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Text(
+                          '${change > 0 ? '▲' : '▼'}${change.abs()}',
+                          style: text.labelMedium?.copyWith(
+                            color: change > 0 ? t.success.fg : t.danger.fg,
+                          ),
+                        ),
+                      ),
               ),
-              StatusChip(label: _statusLabel(), color: _statusColor()),
+              fact('Average', '${avg.round()}%'),
+              fact('Best', '${best.round()}%'),
             ],
           ),
-          if (item.subjectName != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              item.subjectName!,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.65),
-              ),
-            ),
-          ],
-          if (due != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Row(
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 96,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Icon(
-                  Icons.schedule_rounded,
-                  size: 16,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.45),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'Due ${DateFormat.yMMMd().add_jm().format(due)}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.65),
+                for (final (i, p) in pcts.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 56),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${p.round()}',
+                            style: text.labelSmall
+                                ?.copyWith(color: t.textSecondary),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: 70 * (p / 100).clamp(0.06, 1),
+                            decoration: BoxDecoration(
+                              color: i == pcts.length - 1
+                                  ? t.success.fg
+                                  : t.success.fg.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
-          ],
+          ),
+          const SizedBox(height: 8),
+          MutedText(
+            'Your last ${pcts.length} marked '
+            '${pcts.length == 1 ? 'exam' : 'exams'}, oldest to newest',
+          ),
         ],
       ),
     );

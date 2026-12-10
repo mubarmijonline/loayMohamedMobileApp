@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/design/app_spacing.dart';
+import '../../../../core/design/layout.dart';
+import '../../../../core/design/surfaces.dart';
+import '../../../../core/design/tokens.dart';
 
 class SectionEmpty extends StatelessWidget {
   const SectionEmpty({super.key, required this.icon, required this.label});
@@ -10,18 +12,13 @@ class SectionEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+      padding: const EdgeInsets.symmetric(vertical: 20),
       child: Column(
         children: [
-          Icon(icon,
-              size: 48,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.25)),
-          const SizedBox(height: AppSpacing.sm),
-          Text(label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+          ToneIcon(icon: icon, tone: context.tokens.neutral, size: 52),
+          const SizedBox(height: 10),
+          MutedText(label),
         ],
       ),
     );

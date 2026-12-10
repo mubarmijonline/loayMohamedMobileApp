@@ -5,19 +5,24 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../core/design/app_colors.dart';
-import '../../core/design/app_spacing.dart';
+import '../../core/design/app_back_button.dart';
 import '../../core/design/components.dart';
+import '../../core/design/layout.dart';
+import '../../core/design/surfaces.dart';
+import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../_shared/models.dart';
+import '../_shared/status.dart';
 import '../providers.dart';
+import '../student_repository.dart';
 import '../sync/app_data_sync.dart';
-import '../../core/design/app_palette.dart';
 
+/// One piece of homework or one exam, as the website's assignment page: a
+/// hero with the title, course and due date; where it stands; the mark with
+/// its breakdown once released; the marked paper; and the hand-in area.
 class AssignmentDetailScreen extends ConsumerStatefulWidget {
   const AssignmentDetailScreen({super.key, required this.id});
   final String id;
@@ -91,11 +96,15 @@ class _AssignmentDetailScreenState
   }
 
   void _toast(String msg, {bool success = false}) {
+    final t = context.tokens;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(msg),
+        content: Text(
+          msg,
+          style: success ? TextStyle(color: t.onTone) : null,
+        ),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: success ? AppColors.success : null,
+        backgroundColor: success ? t.success.fg : null,
       ),
     );
   }
@@ -105,153 +114,104 @@ class _AssignmentDetailScreenState
     final assignmentAsync = ref.watch(assignmentProvider(widget.id));
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text(
-          assignmentAsync.valueOrNull?.title.isNotEmpty == true
-              ? assignmentAsync.value!.title
-              : (assignmentAsync.valueOrNull?.type == 'quiz'
-                  ? 'Quiz'
-                  : 'Assignment'),
-        ),
-        elevation: 0,
+        leading: const AppBackButton(onDark: false),
+        leadingWidth: 64,
       ),
       body: assignmentAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorStateView(
-          message: e is AppFailure ? e.message : e.toString(),
-          onRetry: () => ref.invalidate(assignmentProvider(widget.id)),
+        loading: () => const PageScroll(
+          children: [
+            SkeletonBox(height: 150, radius: 28),
+            SkeletonBox(height: 120, radius: 16),
+            SkeletonBox(height: 200, radius: 16),
+          ],
         ),
-        data: (a) => _buildBody(a),
+        error: (e, _) => PageScroll(
+          children: [
+            Glass(
+              child: ErrorStateView(
+                message: e is AppFailure ? e.message : e.toString(),
+                onRetry: () => ref.invalidate(assignmentProvider(widget.id)),
+              ),
+            ),
+          ],
+        ),
+        data: _buildBody,
       ),
     );
   }
 
   Widget _buildBody(Assignment a) {
-    final theme = Theme.of(context);
-    final isQuiz = a.type == 'quiz';
+    final t = context.tokens;
+    final exam = isExam(a);
     // `late` is not a submission_status — it only ever appears in
     // `submission_states` alongside `submitted` (API_BRIEF §7).
     final hasSubmission = a.isSubmitted;
     // The backend accepts resubmission right up until the work is graded.
     final readOnly = hasSubmission || !a.canResubmit;
-    final overdue = a.isOverdue;
+    final status = WorkStatus.of(context, a);
+    final marking = a.submission?.marking;
+    final released = a.submission?.released ?? false;
+    final annotated = a.submission?.annotatedUrl?.isNotEmpty == true;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
-        AppSpacing.xl,
-      ),
+    return PageScroll(
+      onRefresh: () async {
+        ref.invalidate(assignmentProvider(widget.id));
+        await ref
+            .read(assignmentProvider(widget.id).future)
+            .catchError((_) => a);
+      },
       children: [
-        // ── Header ────────────────────────────────────────────────────────
-        PremiumCard(
+        BrandHero(
+          title: a.title.isNotEmpty ? a.title : (exam ? 'Exam' : 'Homework'),
+          subtitle: a.subjectName?.isNotEmpty == true ? a.subjectName : null,
+          stat: dueLine(a),
+          portrait: false,
+        ),
+
+        // ── Where it stands ─────────────────────────────────────────────
+        Glass(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: (isQuiz ? AppColors.info : AppColors.primary)
-                          .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      isQuiz ? Icons.quiz_outlined : Icons.assignment_outlined,
-                      color: isQuiz ? AppColors.info : AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          a.title.isNotEmpty
-                              ? a.title
-                              : (isQuiz ? 'Quiz' : 'Assignment'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                        if (a.subjectName?.isNotEmpty == true)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              a.subjectName!,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.65),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _Pill(
-                    icon: isQuiz
-                        ? Icons.quiz_outlined
+                  ToneChip(
+                    label: exam ? 'Exam' : 'Homework',
+                    icon: exam
+                        ? Icons.fact_check_outlined
                         : Icons.assignment_outlined,
-                    label: isQuiz ? 'Quiz' : 'Homework',
-                    color: isQuiz ? AppColors.info : AppColors.primary,
+                    tone: t.neutral,
                   ),
-                  _statusPill(a, overdue: overdue),
-                  if (a.dueAt != null)
-                    _Pill(
-                      icon: Icons.schedule_rounded,
-                      label: _dueLabel(
-                        a.dueAt!,
-                        done: a.isSubmitted || a.status == 'late',
-                      ),
-                      color: overdue
-                          ? AppColors.danger
-                          : Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.65),
-                    ),
+                  ToneChip(label: status.label, tone: status.tone),
+                  if (a.isLate) ToneChip(label: 'Late', tone: t.warning),
                   if (a.maxScore != null)
-                    _Pill(
+                    ToneChip(
+                      label: 'Out of ${_num(a.maxScore!)}',
                       icon: Icons.star_outline_rounded,
-                      label: 'Max ${a.maxScore}',
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.65),
+                      tone: t.neutral,
                     ),
                 ],
               ),
               if (a.description?.trim().isNotEmpty == true) ...[
-                const SizedBox(height: AppSpacing.md),
-                Divider(height: 1, color: context.palette.divider),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 16),
                 SelectableText(
                   a.description!,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    height: 1.5,
-                  ),
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ],
               if (a.attachmentUrl?.isNotEmpty == true) ...[
-                const SizedBox(height: AppSpacing.md),
-                _AttachmentChip(
-                  assignmentId: a.id,
-                  filename: a.attachmentFilename,
+                const SizedBox(height: 16),
+                _FileButton(
+                  icon: Icons.attachment_rounded,
+                  label: a.attachmentFilename?.isNotEmpty == true
+                      ? a.attachmentFilename!
+                      : 'Attachment',
+                  load: (repo) => repo.assignmentAttachment(a.id),
+                  failure: 'Could not open the attachment.',
                 ),
               ],
             ],
@@ -262,156 +222,316 @@ class _AssignmentDetailScreenState
         // When `submission.released == false` the grade and feedback are
         // ABSENT from the payload — not zero. Show the awaiting-release state
         // and no number (API_BRIEF §7).
-        if (a.awaitingRelease) ...[
-          const SizedBox(height: AppSpacing.md),
-          const _AwaitingReleaseCard(),
-        ] else if (a.isGraded) ...[
-          const SizedBox(height: AppSpacing.md),
+        if (a.awaitingRelease)
+          const _Notice(
+            icon: Icons.hourglass_top_rounded,
+            title: 'Being marked',
+            message: 'Your teacher has marked this but has not published the '
+                'result yet.',
+          )
+        else if (a.isGraded)
           _ScoreCard(
             score: a.visibleGrade,
-            maxScore: a.submission?.marking?.totalMax ?? a.maxScore,
+            maxScore: marking?.totalMax ?? a.maxScore,
             feedback: a.submission?.feedback,
           ),
-        ],
 
-        // ── Submission status (already submitted) ────────────────────────
-        if (hasSubmission && a.status != 'graded') ...[
-          const SizedBox(height: AppSpacing.md),
-          PremiumCard(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.success.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.check_circle_outline_rounded,
-                    color: AppColors.success,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Submission received',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                      Text(
-                        'Awaiting grading.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.65),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+        if (released && marking != null && !a.awaitingRelease)
+          ..._breakdown(marking),
+
+        if (released && annotated && !a.awaitingRelease)
+          SectionCard(
+            title: 'Marked paper',
+            child: _FileButton(
+              icon: Icons.picture_as_pdf_rounded,
+              label: 'Open your marked paper',
+              load: (repo) => repo.gradedPdf(a.id),
+              failure: 'The marked paper is not ready yet.',
             ),
           ),
-        ],
 
-        // ── Submission form ──────────────────────────────────────────────
-        // Hidden once any submission exists — the "Submission received" /
-        // "Score" card above already conveys the status.
-        if (!hasSubmission) ...[
-          const SizedBox(height: AppSpacing.lg),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              readOnly ? 'Submission' : 'Your submission',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
+        // ── Handed in, waiting ───────────────────────────────────────────
+        if (hasSubmission && a.status != 'graded')
+          const _Notice(
+            icon: Icons.check_circle_outline_rounded,
+            title: 'Submission received',
+            message: 'Awaiting marking.',
+            positive: true,
           ),
-          if (readOnly)
-            const PremiumCard(
-              child: EmptyState(
-                title: 'Submissions closed',
-                message: 'You can no longer submit this item.',
-                icon: Icons.lock_outline_rounded,
-              ),
-            )
-          else
-            _SubmissionForm(
-              controller: _text,
-              file: _file,
-              onPick: _pickFile,
-              onClearFile: () => setState(() => _file = null),
-              onSubmit: _submitting ? null : () => _submit(a),
-              submitting: _submitting,
-            ),
-        ],
+
+        // ── Hand in ──────────────────────────────────────────────────────
+        // Hidden once any submission exists — the card above already says
+        // where it stands.
+        if (!hasSubmission)
+          SectionCard(
+            title: readOnly ? 'Submission' : 'Hand in',
+            child: readOnly
+                ? const EmptyState(
+                    title: 'Submissions closed',
+                    message: 'You can no longer submit this item.',
+                    icon: Icons.lock_outline_rounded,
+                  )
+                : _SubmissionForm(
+                    controller: _text,
+                    file: _file,
+                    onPick: _pickFile,
+                    onClearFile: () => setState(() => _file = null),
+                    onSubmit: _submitting ? null : () => _submit(a),
+                    submitting: _submitting,
+                  ),
+          ),
       ],
     );
   }
 
-  Widget _statusPill(Assignment a, {required bool overdue}) {
-    final s = a.status ?? 'pending';
-    late final Color color;
-    late final String label;
-    late final IconData icon;
-    switch (s) {
-      case 'graded':
-        color = AppColors.success;
-        label = 'Graded';
-        icon = Icons.task_alt_rounded;
-        break;
-      case 'submitted':
-        color = AppColors.info;
-        label = 'Submitted';
-        icon = Icons.check_circle_outline_rounded;
-        break;
-      case 'late':
-        color = AppColors.warning;
-        label = 'Late';
-        icon = Icons.history_toggle_off_rounded;
-        break;
-      default:
-        if (overdue) {
-          color = AppColors.danger;
-          label = 'Overdue';
-          icon = Icons.error_outline_rounded;
-        } else {
-          color = AppColors.warning;
-          label = 'Pending';
-          icon = Icons.hourglass_bottom_rounded;
-        }
-    }
-    return _Pill(icon: icon, label: label, color: color, filled: true);
+  /// Question by question, then strengths, priorities and the target.
+  List<Widget> _breakdown(Marking m) {
+    final t = context.tokens;
+    return [
+      if (m.parts.isNotEmpty)
+        SectionCard(
+          title: 'Question by question',
+          child: Column(
+            children: [
+              for (final (i, p) in m.parts.indexed) ...[
+                if (i > 0) Divider(color: t.border),
+                _PartRow(part: p),
+              ],
+            ],
+          ),
+        ),
+      if (m.strengths.isNotEmpty ||
+          m.priorities.isNotEmpty ||
+          (m.target?.trim().isNotEmpty ?? false))
+        ResponsiveGrid(
+          phone: 1,
+          tablet: 2,
+          children: [
+            if (m.strengths.isNotEmpty)
+              _ListCard(
+                title: 'Strengths',
+                icon: Icons.thumb_up_alt_outlined,
+                tone: t.success,
+                items: m.strengths,
+              ),
+            if (m.priorities.isNotEmpty)
+              _ListCard(
+                title: 'Work on next',
+                icon: Icons.flag_outlined,
+                tone: t.warning,
+                items: m.priorities,
+              ),
+            if (m.target?.trim().isNotEmpty ?? false)
+              _ListCard(
+                title: 'Target',
+                icon: Icons.track_changes_rounded,
+                tone: t.info,
+                items: [m.target!.trim()],
+              ),
+          ],
+        ),
+    ];
   }
+}
 
-  /// [done] is true once the work is handed in or marked. The deadline is
-  /// still worth showing then, but "Overdue · 14 days" beside a "Graded" pill
-  /// reads as a contradiction — it only ever meant the date had passed.
-  String _dueLabel(DateTime due, {bool done = false}) {
-    final now = DateTime.now();
-    final diff = due.difference(now);
-    final fmt = DateFormat.MMMd().add_jm().format(due);
-    if (done) return 'Due $fmt';
-    if (diff.isNegative) {
-      final d = -diff.inDays;
-      if (d > 0) return 'Overdue · $d day${d == 1 ? '' : 's'}';
-      final h = -diff.inHours;
-      return h > 0 ? 'Overdue · $h hour${h == 1 ? '' : 's'}' : 'Overdue';
-    }
-    if (diff.inDays >= 1) return 'Due in ${diff.inDays}d · $fmt';
-    if (diff.inHours >= 1) return 'Due in ${diff.inHours}h · $fmt';
-    return 'Due soon · $fmt';
+String _num(num n) => n == n.roundToDouble() ? '${n.round()}' : '$n';
+
+// ──────────────────────────── Marking ───────────────────────────────────────
+
+class _PartRow extends StatelessWidget {
+  const _PartRow({required this.part});
+  final MarkingPart part;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final tone = part.ok ? t.success : t.danger;
+    final mark = part.awarded == null
+        ? '–'
+        : '${_num(part.awarded!)}${part.max == null ? '' : '/${_num(part.max!)}'}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ToneIcon(
+            icon: part.ok ? Icons.check_rounded : Icons.close_rounded,
+            tone: tone,
+            size: 32,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [part.label, part.topic ?? '']
+                      .where((s) => s.trim().isNotEmpty)
+                      .join(' · '),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                if (part.comment?.trim().isNotEmpty == true)
+                  MutedText(part.comment!.trim(), maxLines: 4),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ToneChip(label: mark, tone: tone),
+        ],
+      ),
+    );
+  }
+}
+
+class _ListCard extends StatelessWidget {
+  const _ListCard({
+    required this.title,
+    required this.icon,
+    required this.tone,
+    required this.items,
+  });
+
+  final String title;
+  final IconData icon;
+  final Tone tone;
+  final List<String> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Glass(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ToneIcon(icon: icon, tone: tone),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title, style: text.titleMedium)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final item in items)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 8, right: 10),
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: tone.fg,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  Expanded(child: Text(item, style: text.bodyLarge)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScoreCard extends StatelessWidget {
+  const _ScoreCard({this.score, this.maxScore, this.feedback});
+  final num? score;
+  final num? maxScore;
+  final String? feedback;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
+    final pct = (score != null && maxScore != null && maxScore != 0)
+        ? (score! / maxScore! * 100).clamp(0, 100).toDouble()
+        : null;
+    return Glass(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (pct != null)
+                ScoreRing(
+                    percent: pct, size: 84, stroke: 7, color: t.success.fg,)
+              else
+                ToneIcon(
+                  icon: Icons.emoji_events_rounded,
+                  tone: t.success,
+                  size: 56,
+                ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const MutedText('Your mark'),
+                    Text(
+                      '${score == null ? '–' : _num(score!)} / '
+                      '${maxScore == null ? '–' : _num(maxScore!)}',
+                      style: text.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (feedback?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: 16),
+            Divider(color: t.border),
+            const SizedBox(height: 12),
+            Text('Feedback', style: text.titleSmall),
+            const SizedBox(height: 4),
+            SelectableText(feedback!.trim(), style: text.bodyLarge),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A one-line state: "Being marked", "Submission received".
+class _Notice extends StatelessWidget {
+  const _Notice({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.positive = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Glass(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          ToneIcon(icon: icon, tone: positive ? t.success : t.info, size: 44),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleSmall),
+                MutedText(message, maxLines: 3),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -435,112 +555,64 @@ class _SubmissionForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return PremiumCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Text field — bordered, multiline.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: theme.colorScheme.outline.withValues(alpha: 0.4),
+    final t = context.tokens;
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    final attach = OutlinedButton.icon(
+      onPressed: submitting ? null : onPick,
+      icon: const Icon(Icons.attach_file_rounded, size: 18),
+      label: Text(file == null ? 'Attach file' : 'Replace file'),
+      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+    );
+    final send = FilledButton.icon(
+      onPressed: onSubmit,
+      icon: submitting
+          ? SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                valueColor: AlwaysStoppedAnimation(t.onPrimary),
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
-              child: TextField(
-                controller: controller,
-                minLines: 5,
-                maxLines: 10,
-                inputFormatters: [LengthLimitingTextInputFormatter(5000)],
-                textCapitalization: TextCapitalization.sentences,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-                decoration: const InputDecoration(
-                  hintText: 'Type your answer (optional)',
-                  border: InputBorder.none,
-                  isCollapsed: true,
-                  contentPadding: EdgeInsets.symmetric(vertical: 8),
-                ),
-              ),
-            ),
+            )
+          : const Icon(Icons.send_rounded, size: 18),
+      label: Text(submitting ? 'Sending…' : 'Submit'),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: controller,
+          minLines: 5,
+          maxLines: 10,
+          inputFormatters: [LengthLimitingTextInputFormatter(5000)],
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Type your answer (optional)',
           ),
-
+        ),
+        const SizedBox(height: 12),
+        if (file != null) ...[
+          _FileChip(file: file!, onRemove: onClearFile),
           const SizedBox(height: 12),
-
-          // File chip (shown only when picked).
-          if (file != null) ...[
-            _FileChip(file: file!, onRemove: onClearFile),
-            const SizedBox(height: 12),
-          ],
-
-          // Action row.
+        ],
+        if (narrow) ...[
+          attach,
+          const SizedBox(height: 10),
+          send,
+        ] else
           Row(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: submitting ? null : onPick,
-                  icon: const Icon(Icons.attach_file_rounded, size: 18),
-                  label: Text(file == null ? 'Attach file' : 'Replace file'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    foregroundColor: AppColors.primary,
-                    side: BorderSide(color: context.palette.divider),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-              ),
+              Expanded(child: attach),
               const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: onSubmit,
-                  icon: submitting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            valueColor: AlwaysStoppedAnimation(Colors.white),
-                          ),
-                        )
-                      : const Icon(Icons.send_rounded, size: 18),
-                  label: Text(submitting ? 'Sending…' : 'Submit'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-              ),
+              Expanded(child: send),
             ],
           ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(top: 4, left: 2),
-            child: Text(
-              'You can attach a single file up to 25MB (pdf, image, doc).',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.65),
-              ),
-            ),
-          ),
-        ],
-      ),
+        const SizedBox(height: 10),
+        const MutedText(
+          'You can attach a single file up to 25MB (pdf, image, doc).',
+          maxLines: 2,
+        ),
+      ],
     );
   }
 }
@@ -552,23 +624,17 @@ class _FileChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final t = context.tokens;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.06),
+        color: t.info.bg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.18),
-        ),
+        border: Border.all(color: t.info.line),
       ),
       child: Row(
         children: [
-          Icon(
-            _iconFor(file.extension),
-            color: AppColors.primary,
-            size: 22,
-          ),
+          Icon(_iconFor(file.extension), color: t.info.fg, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -578,29 +644,16 @@ class _FileChip extends StatelessWidget {
                   file.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
-                Text(
-                  _humanSize(file.size),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.65),
-                  ),
-                ),
+                MutedText(_humanSize(file.size)),
               ],
             ),
           ),
           IconButton(
-            visualDensity: VisualDensity.compact,
             onPressed: onRemove,
-            icon: const Icon(Icons.close_rounded, size: 18),
-            color:
-                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
+            icon: const Icon(Icons.close_rounded, size: 20),
+            color: t.textSecondary,
             tooltip: 'Remove',
           ),
         ],
@@ -641,81 +694,43 @@ class _FileChip extends StatelessWidget {
   }
 }
 
-// ──────────────────────────── Pieces ────────────────────────────────────────
+// ──────────────────────────── Files ─────────────────────────────────────────
 
-class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.icon,
-    required this.label,
-    required this.color,
-    this.filled = false,
-  });
-  final IconData icon;
-  final String label;
-  final Color color;
-  final bool filled;
-  @override
-  Widget build(BuildContext context) {
-    final bg = filled
-        ? color.withValues(alpha: 0.12)
-        : context.palette.divider.withValues(alpha: 0.6);
-    final fg = filled
-        ? color
-        : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: fg,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Opens a teacher attachment.
+/// Opens a protected file: the teacher's attachment or the marked paper.
 ///
-/// `attachment_url` is a **token-protected** path (API_BRIEF §7): it only
-/// serves bytes when the request carries the `Authorization` header. Handing
-/// the URL to `launchUrl`, `Image.network` or a bare WebView sends no header
-/// and gets a 401.
+/// Both routes are **token-protected** (API_BRIEF §7): they only serve bytes
+/// when the request carries the `Authorization` header. Handing the URL to
+/// `launchUrl`, `Image.network` or a bare WebView sends no header and gets a
+/// 401.
 ///
 /// So: fetch through the authenticated Dio client, write to the app's own
 /// sandboxed temp directory, and hand that local path to the system viewer.
 /// Nothing is written to shared storage and no URL leaves the app.
-class _AttachmentChip extends ConsumerStatefulWidget {
-  const _AttachmentChip({required this.assignmentId, this.filename});
-  final String assignmentId;
-  final String? filename;
+class _FileButton extends ConsumerStatefulWidget {
+  const _FileButton({
+    required this.icon,
+    required this.label,
+    required this.load,
+    required this.failure,
+  });
+
+  final IconData icon;
+  final String label;
+  final Future<AssignmentFile> Function(StudentRepository repo) load;
+  final String failure;
 
   @override
-  ConsumerState<_AttachmentChip> createState() => _AttachmentChipState();
+  ConsumerState<_FileButton> createState() => _FileButtonState();
 }
 
-class _AttachmentChipState extends ConsumerState<_AttachmentChip> {
+class _FileButtonState extends ConsumerState<_FileButton> {
   bool _busy = false;
 
   Future<void> _open() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final file = await ref
-          .read(studentRepositoryProvider)
-          .assignmentAttachment(widget.assignmentId);
+      final file = await widget.load(ref.read(studentRepositoryProvider));
       final dir = await getTemporaryDirectory();
       // Sanitise: the filename comes from a server header, so it must not be
       // able to escape the temp directory.
@@ -731,8 +746,7 @@ class _AttachmentChipState extends ConsumerState<_AttachmentChip> {
       }
     } catch (e) {
       if (!mounted) return;
-      final msg =
-          e is AppFailure ? e.message : 'Could not open the attachment.';
+      final msg = e is AppFailure ? e.message : widget.failure;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -741,220 +755,43 @@ class _AttachmentChipState extends ConsumerState<_AttachmentChip> {
 
   @override
   Widget build(BuildContext context) {
-    final name =
-        widget.filename?.isNotEmpty == true ? widget.filename! : 'Attachment';
+    final t = context.tokens;
     return Material(
-      color: context.palette.background,
-      borderRadius: BorderRadius.circular(12),
+      color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: _busy ? null : _open,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
+            color: t.surface2,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: context.palette.divider),
+            border: Border.all(color: t.border),
           ),
           child: Row(
             children: [
-              const Icon(
-                Icons.attachment_rounded,
-                size: 18,
-                color: AppColors.primary,
-              ),
-              const SizedBox(width: 8),
+              Icon(widget.icon, size: 20, color: t.primary),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  name,
+                  widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               if (_busy)
                 const SizedBox(
-                  width: 16,
-                  height: 16,
+                  width: 18,
+                  height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else
-                Icon(
-                  Icons.download_rounded,
-                  size: 16,
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.65),
-                ),
+                Icon(Icons.download_rounded, size: 20, color: t.textSecondary),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Shown when the work is marked but the teacher has not released the mark.
-///
-/// The grade is ABSENT from the payload in this state — rendering a 0 here
-/// would tell the student they failed when nothing has been published yet.
-class _AwaitingReleaseCard extends StatelessWidget {
-  const _AwaitingReleaseCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    return PremiumCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.hourglass_top_rounded,
-              size: 18,
-              color: AppColors.primary,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Awaiting release',
-                  style: TextStyle(
-                    color: onSurface,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Your teacher has marked this but has not published the '
-                  'result yet.',
-                  style: TextStyle(
-                    color: onSurface.withValues(alpha: 0.65),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({this.score, this.maxScore, this.feedback});
-  final num? score;
-  final num? maxScore;
-  final String? feedback;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final pct = (score != null && maxScore != null && maxScore != 0)
-        ? (score!.toDouble() / maxScore!.toDouble()).clamp(0.0, 1.0)
-        : 0.0;
-    return PremiumCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.emoji_events_rounded,
-                  color: AppColors.success,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Score',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.65),
-                      ),
-                    ),
-                    Text(
-                      '${score ?? '—'} / ${maxScore ?? '—'}',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontWeight: FontWeight.w800,
-                        height: 1.0,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '${(pct * 100).round()}%',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: AppColors.success,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 8,
-              backgroundColor: context.palette.divider,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.success),
-            ),
-          ),
-          if (feedback?.trim().isNotEmpty == true) ...[
-            const SizedBox(height: 14),
-            Text(
-              'Feedback',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.65),
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            SelectableText(
-              feedback!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }

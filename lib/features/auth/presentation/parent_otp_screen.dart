@@ -5,10 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design/app_back_button.dart';
-import '../../../core/assets.dart';
-import '../../../core/design/app_colors.dart';
-import '../../../core/design/app_theme.dart';
-import '../../../core/design/app_spacing.dart';
+import '../../../core/design/surfaces.dart';
+import '../../../core/design/tokens.dart';
 import 'auth_controller.dart';
 
 /// Step 2 of parent passwordless login.
@@ -122,236 +120,160 @@ class _ParentOtpScreenState extends ConsumerState<ParentOtpScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final t = context.tokens;
     final state = ref.watch(authControllerProvider);
     final canResend = _resendIn == 0;
     final expired = _expiresIn == 0;
+    final problem = _codeHint ?? state.error?.message;
 
-    // Auth screens are always rendered light.
-    //
-    // They are a branded surface: a navy header with the instructor portrait
-    // and a white form sheet. The sheet colour is painted directly, so under
-    // the dark theme the sheet stayed white while its text turned light —
-    // white on white. Rather than re-theming every element for a screen that
-    // is meant to look the same either way, the whole subtree is pinned to the
-    // light theme. The rest of the app still honours the user's choice.
-    return Theme(
-      data: AppTheme.light(),
-      child: Scaffold(
-        body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => FocusScope.of(context).unfocus(),
-            child: Stack(
-              children: [
-                // Brand header: the same portrait as the website and the
-                // login screen, so every entry point into the app looks like
-                // one product. Bundled, so it is present on the first frame.
-                SizedBox(
-                  height: 280,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: AppColors.authBackgroundGradient,
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Image.asset(
-                            AppAssets.heroFor(MediaQuery.sizeOf(context).width),
-                            height: 234,
-                            fit: BoxFit.contain,
-                            alignment: Alignment.bottomCenter,
-                            filterQuality: FilterQuality.high,
-                            errorBuilder: (_, __, ___) =>
-                                const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
-                      // JUSTIFIED GRADIENT: a readability scrim over a
-                      // photograph, not brand styling.
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              AppColors.primary.withValues(alpha: 0.95),
-                              AppColors.primary.withValues(alpha: 0.70),
-                              AppColors.primary.withValues(alpha: 0.20),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SafeArea(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm),
-                        child: const AppBackButton(),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg),
-                        child: Text(
-                          'Verify it\'s you',
-                          style: theme.textTheme.headlineSmall
-                              ?.copyWith(color: Colors.white),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg),
-                        child: Text(
-                          'We sent a 6-digit code to ${widget.phone}',
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(color: Colors.white70),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      Expanded(
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
-                            AppSpacing.xl,
-                            AppSpacing.lg,
-                            AppSpacing.lg,
-                          ),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.only(
-                              topLeft: Radius.circular(AppRadius.xl),
-                              topRight: Radius.circular(AppRadius.xl),
-                            ),
-                          ),
-                          child: ListView(
-                            children: [
-                              TextField(
-                                controller: _code,
-                                focusNode: _focus,
-                                keyboardType: TextInputType.number,
-                                maxLength: 6,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  letterSpacing: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                decoration: InputDecoration(
-                                  counterText: '',
-                                  // Words, not six dots: the dots read as a
-                                  // code that was already filled in.
-                                  hintText: '6-digit code',
-                                  hintStyle: TextStyle(
-                                    fontSize: 20,
-                                    letterSpacing: 0,
-                                    fontWeight: FontWeight.w500,
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.35),
-                                  ),
-                                ),
-                                onChanged: (v) {
-                                  if (_codeHint != null) {
-                                    setState(() => _codeHint = null);
-                                  }
-                                  if (v.length == 6 && !state.loading) {
-                                    _verify();
-                                  }
-                                },
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    expired
-                                        ? Icons.error_outline_rounded
-                                        : Icons.schedule_rounded,
-                                    size: 16,
-                                    color: expired
-                                        ? theme.colorScheme.error
-                                        : theme.colorScheme.onSurface
-                                            .withValues(alpha: 0.6),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    expired
-                                        ? 'Code expired — request a new one'
-                                        : 'Code expires in ${_fmt(_expiresIn)}',
-                                    style: TextStyle(
-                                      color: expired
-                                          ? theme.colorScheme.error
-                                          : theme.colorScheme.onSurface
-                                              .withValues(alpha: 0.7),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.lg),
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton.icon(
-                                  onPressed: state.loading ? null : _verify,
-                                  icon: const Icon(Icons.verified_rounded),
-                                  label: state.loading
-                                      ? const SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2.4),
-                                        )
-                                      : const Text('Verify & Continue'),
-                                ),
-                              ),
-                              if ((_codeHint ?? state.error?.message) !=
-                                  null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                Text(
-                                  _codeHint ?? state.error!.message,
-                                  style:
-                                      TextStyle(color: theme.colorScheme.error),
-                                  textAlign: TextAlign.center,
-                                ),
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        leading: const AppBackButton(onDark: false),
+        leadingWidth: 64,
+      ),
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    BrandHero(
+                      title: "Verify it's you",
+                      subtitle: 'We sent a 6-digit code to ${widget.phone}',
+                    ),
+                    const SizedBox(height: 16),
+                    Glass(
+                      solid: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _code,
+                            focusNode: _focus,
+                            keyboardType: TextInputType.number,
+                            maxLength: 6,
+                            textAlign: TextAlign.center,
+                            autofillHints: const [AutofillHints.oneTimeCode],
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              letterSpacing: 12,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
                               ],
-                              const SizedBox(height: AppSpacing.lg),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Text("Didn't get the code?"),
-                                  TextButton(
-                                    onPressed: (canResend && !state.loading)
-                                        ? _resend
-                                        : null,
-                                    child: Text(
-                                      canResend
-                                          ? 'Resend'
-                                          : 'Resend in ${_fmt(_resendIn)}',
-                                    ),
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: InputDecoration(
+                              counterText: '',
+                              // Words, not six dots: the dots read as a code
+                              // that was already filled in.
+                              hintText: '6-digit code',
+                              hintStyle: theme.textTheme.titleLarge?.copyWith(
+                                letterSpacing: 0,
+                                color: t.textDisabled,
+                              ),
+                            ),
+                            onChanged: (v) {
+                              if (_codeHint != null) {
+                                setState(() => _codeHint = null);
+                              }
+                              if (v.length == 6 && !state.loading) {
+                                _verify();
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                expired
+                                    ? Icons.error_outline_rounded
+                                    : Icons.schedule_rounded,
+                                size: 16,
+                                color: expired ? t.danger.fg : t.textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  expired
+                                      ? 'Code expired, request a new one'
+                                      : 'Code expires in ${_fmt(_expiresIn)}',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color:
+                                        expired ? t.danger.fg : t.textSecondary,
                                   ),
-                                ],
+                                ),
                               ),
                             ],
                           ),
-                        ),
+                          const SizedBox(height: 18),
+                          FilledButton.icon(
+                            onPressed: state.loading ? null : _verify,
+                            icon: const Icon(Icons.verified_rounded),
+                            label: state.loading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                    ),
+                                  )
+                                : const Text('Verify & Continue'),
+                          ),
+                          if (problem != null) ...[
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: t.danger.bg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: t.danger.line),
+                              ),
+                              child: Text(
+                                problem,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: t.danger.fg),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                "Didn't get the code?",
+                                style: theme.textTheme.bodyMedium
+                                    ?.copyWith(color: t.textSecondary),
+                              ),
+                              TextButton(
+                                onPressed: (canResend && !state.loading)
+                                    ? _resend
+                                    : null,
+                                child: Text(
+                                  canResend
+                                      ? 'Resend'
+                                      : 'Resend in ${_fmt(_resendIn)}',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

@@ -103,6 +103,30 @@ flutter:
     - assets/images/app_icon_foreground.png
     - assets/images/logo.png
     - assets/images/splash.png
+    # The website's maths drawing, painted as a mask in the brand gradient
+    # (MathsBackdrop). Portrait for phones, landscape for tablets.
+    - assets/images/maths-bg.svg
+    - assets/images/maths-bg-portrait.svg
+    # Exam board marks for the course card, from the boards' own papers.
+    - assets/images/boards/edexcel.png
+    - assets/images/boards/cambridge.png
+    - assets/images/boards/cnise.png
+
+  # Google Sans, the website's face, bundled so a phone never waits on a
+  # font download. SIL Open Font License (assets/fonts/GoogleSans-OFL.txt);
+  # static Latin weights cut from the variable font by the build notes in
+  # docs/milestones/03-ui-revamp.md.
+  fonts:
+    - family: GoogleSans
+      fonts:
+        - asset: assets/fonts/GoogleSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/GoogleSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/GoogleSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/GoogleSans-Bold.ttf
+          weight: 700
 
 flutter_launcher_icons:
   android: "ic_launcher"

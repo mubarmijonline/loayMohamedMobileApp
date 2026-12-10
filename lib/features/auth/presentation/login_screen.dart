@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/assets.dart';
-import '../../../core/design/app_colors.dart';
-import '../../../core/design/app_theme.dart';
-import '../../../core/design/app_spacing.dart';
+import '../../../core/design/surfaces.dart';
+import '../../../core/design/tokens.dart';
 import '../../../core/utils/countries.dart';
 import '../../../core/utils/country_phone_field.dart';
 import '../../../core/utils/legal_links.dart';
+import 'auth_chrome.dart';
 import 'auth_controller.dart';
 import 'parent_otp_screen.dart';
 
@@ -83,164 +81,57 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(authControllerProvider);
     final theme = Theme.of(context);
-    // Auth screens are always rendered light.
-    //
-    // They are a branded surface: a navy header with the instructor portrait
-    // and a white form sheet. The sheet colour is painted directly, so under
-    // the dark theme the sheet stayed white while its text turned light —
-    // white on white. Rather than re-theming every element for a screen that
-    // is meant to look the same either way, the whole subtree is pinned to the
-    // light theme. The rest of the app still honours the user's choice.
-    return Theme(
-      data: AppTheme.light(),
-      child: Scaffold(
-        // Tap anywhere outside a text field to dismiss the keyboard. This is the
-        // most reliable way to dismiss the numeric keyboard on iOS where there is
-        // no native "Done" key for number inputs.
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => FocusScope.of(context).unfocus(),
-          child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle.light,
-            child: Stack(
-              children: [
-                // Brand header: the same portrait the website uses, so a
-                // student moving between the two sees one product. Bundled, so
-                // it is on screen in the first frame with no network.
-                SizedBox(
-                  height: 320,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: AppColors.authBackgroundGradient,
+    final t = context.tokens;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final parent = _role == _RoleTab.parent;
+    return Scaffold(
+      body: GestureDetector(
+        // Tap anywhere outside a field to put the keyboard away: the iOS
+        // number pad has no return key of its own.
+        behavior: HitTestBehavior.opaque,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Stack(
+          children: [
+            SafeArea(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const AuthBrandRow(),
+                        const SizedBox(height: 16),
+                        BrandHero(
+                          title: 'Welcome back',
+                          subtitle: parent
+                              ? 'Parent portal'
+                              : 'Sign in to continue learning',
                         ),
-                      ),
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Image.asset(
-                            AppAssets.heroFor(MediaQuery.sizeOf(context).width),
-                            height: 268,
-                            fit: BoxFit.contain,
-                            alignment: Alignment.bottomCenter,
-                            filterQuality: FilterQuality.high,
-                            // A missing asset must not blank the header.
-                            errorBuilder: (_, __, ___) =>
-                                const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
-                      // JUSTIFIED GRADIENT: a readability scrim over a
-                      // photograph so the greeting stays legible, not brand
-                      // styling. Fades left-to-right so the portrait stays
-                      // visible on the right.
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              AppColors.primary.withValues(alpha: 0.95),
-                              AppColors.primary.withValues(alpha: 0.70),
-                              AppColors.primary.withValues(alpha: 0.20),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SafeArea(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: AppSpacing.lg),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 64,
-                              height: 64,
-                              child: Image.asset(
-                                // Never an inline path — see AppAssets.
-                                AppAssets.logo,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.school_rounded,
-                                  color: Colors.white,
-                                  size: 48,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Welcome back',
-                                    style: theme.textTheme.headlineSmall
-                                        ?.copyWith(color: Colors.white),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _role == _RoleTab.parent
-                                        ? 'Parent portal'
-                                        : 'Sign in to continue learning',
-                                    style: theme.textTheme.bodyMedium
-                                        ?.copyWith(color: Colors.white70),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      Expanded(
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
-                            AppSpacing.lg,
-                            AppSpacing.lg,
-                            AppSpacing.lg,
-                          ),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.only(
-                              topLeft: Radius.circular(AppRadius.xl),
-                              topRight: Radius.circular(AppRadius.xl),
-                            ),
-                          ),
+                        const SizedBox(height: 16),
+                        Glass(
+                          solid: true,
                           child: Form(
                             key: _form,
-                            child: ListView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                // ── Role toggle: Student / Parent ──────────
                                 _RoleToggle(
                                   role: _role,
                                   onChanged: (r) => setState(() => _role = r),
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
-                                // Social buttons + phone/email toggle only for students
-                                if (_role == _RoleTab.student) ...[
-                                  const SizedBox(height: AppSpacing.lg),
+                                const SizedBox(height: 16),
+                                if (!parent) ...[
                                   _ModeToggle(
                                     mode: _mode,
                                     onChanged: (m) => setState(() => _mode = m),
                                   ),
-                                  const SizedBox(height: AppSpacing.lg),
+                                  const SizedBox(height: 16),
                                 ],
-                                // Phone field
-                                if (_role == _RoleTab.parent ||
-                                    _mode == _LoginMode.phone)
+                                if (parent || _mode == _LoginMode.phone)
                                   CountryPhoneField(
                                     country: _country,
                                     controller: _phone,
@@ -254,6 +145,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     controller: _email,
                                     keyboardType: TextInputType.emailAddress,
                                     textInputAction: TextInputAction.next,
+                                    autofillHints: const [AutofillHints.email],
                                     decoration: const InputDecoration(
                                       labelText: 'Email',
                                       prefixIcon: Icon(Icons.email_outlined),
@@ -268,103 +160,110 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       return null;
                                     },
                                   ),
-                                if (_role == _RoleTab.student) ...[
-                                  const SizedBox(height: AppSpacing.md),
+                                if (!parent) ...[
+                                  const SizedBox(height: 14),
                                   TextFormField(
                                     controller: _password,
                                     obscureText: _obscure,
                                     textInputAction: TextInputAction.done,
+                                    autofillHints: const [
+                                      AutofillHints.password,
+                                    ],
                                     onFieldSubmitted: (_) => _submit(),
                                     decoration: InputDecoration(
                                       labelText: 'Password',
                                       prefixIcon:
                                           const Icon(Icons.lock_outline),
                                       suffixIcon: IconButton(
+                                        tooltip: _obscure
+                                            ? 'Show password'
+                                            : 'Hide password',
                                         icon: Icon(
                                           _obscure
-                                              ? Icons.visibility
-                                              : Icons.visibility_off,
+                                              ? Icons.visibility_outlined
+                                              : Icons.visibility_off_outlined,
                                         ),
                                         onPressed: () => setState(
-                                            () => _obscure = !_obscure),
+                                          () => _obscure = !_obscure,
+                                        ),
                                       ),
                                     ),
                                     validator: (v) => (v ?? '').length < 6
                                         ? 'Enter your password'
                                         : null,
                                   ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  Row(
-                                    children: [
-                                      Checkbox(
-                                        value: _remember,
-                                        onChanged: (v) => setState(
-                                            () => _remember = v ?? true),
+                                  const SizedBox(height: 4),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () =>
+                                        setState(() => _remember = !_remember),
+                                    child: SizedBox(
+                                      height: 44,
+                                      child: Row(
+                                        children: [
+                                          Checkbox(
+                                            value: _remember,
+                                            onChanged: (v) => setState(
+                                              () => _remember = v ?? true,
+                                            ),
+                                          ),
+                                          const Text('Remember me'),
+                                        ],
                                       ),
-                                      const Text('Remember me'),
-                                    ],
+                                    ),
                                   ),
                                 ] else ...[
-                                  const SizedBox(height: AppSpacing.md),
-                                  Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primarySurface,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(Icons.info_outline_rounded,
-                                            size: 18, color: AppColors.primary),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            'We will send a verification code to this number if it is linked to a student.',
-                                            style: theme.textTheme.bodySmall,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                  const SizedBox(height: 14),
+                                  _Note(
+                                    icon: Icons.info_outline_rounded,
+                                    text: 'We will send a verification code to '
+                                        'this number if it is linked to a '
+                                        'student.',
+                                    tone: t.info,
                                   ),
                                 ],
-                                const SizedBox(height: AppSpacing.md),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed: state.loading ? null : _submit,
-                                    icon: Icon(_role == _RoleTab.parent
+                                const SizedBox(height: 16),
+                                FilledButton.icon(
+                                  onPressed: state.loading ? null : _submit,
+                                  icon: Icon(
+                                    parent
                                         ? Icons.sms_outlined
-                                        : Icons.login_rounded),
-                                    label: state.loading
-                                        ? const SizedBox(
-                                            width: 22,
-                                            height: 22,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.4,
-                                            ),
-                                          )
-                                        : Text(_role == _RoleTab.parent
-                                            ? 'Send Verification Code'
-                                            : 'Sign in'),
+                                        : Icons.login_rounded,
                                   ),
+                                  label: state.loading
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.4,
+                                          ),
+                                        )
+                                      : Text(
+                                          parent
+                                              ? 'Send Verification Code'
+                                              : 'Sign in',
+                                        ),
                                 ),
                                 if (state.error != null) ...[
-                                  const SizedBox(height: AppSpacing.md),
-                                  Text(
-                                    state.error!.message,
-                                    style: TextStyle(
-                                      color:
-                                          Theme.of(context).colorScheme.error,
-                                    ),
-                                    textAlign: TextAlign.center,
+                                  const SizedBox(height: 14),
+                                  _Note(
+                                    icon: Icons.error_outline_rounded,
+                                    text: state.error!.message,
+                                    tone: t.danger,
                                   ),
                                 ],
-                                const SizedBox(height: AppSpacing.lg),
-                                if (_role == _RoleTab.student)
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
+                                if (!parent) ...[
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
-                                      const Text("Don't have an account?"),
+                                      Text(
+                                        "Don't have an account?",
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(color: t.textSecondary),
+                                      ),
                                       TextButton(
                                         onPressed: () => Navigator.of(context)
                                             .pushNamed('/register'),
@@ -372,13 +271,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ),
                                     ],
                                   ),
+                                ],
                                 // Both stores require the privacy policy to be
-                                // reachable in the app; here it is before
-                                // sign-in, for students and parents alike.
+                                // reachable before sign-in, for students and parents.
                                 Center(
                                   child: TextButton(
                                     style: TextButton.styleFrom(
-                                      textStyle: theme.textTheme.bodySmall,
+                                      foregroundColor: t.textSecondary,
+                                      textStyle: theme.textTheme.bodyMedium,
                                     ),
                                     onPressed: () => LegalLinks.open(
                                       context,
@@ -390,63 +290,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ],
                             ),
                           ),
-                        )
-                            .animate()
-                            .fadeIn(duration: 400.ms)
-                            .slideY(begin: 0.10),
-                      ),
-                    ],
+                        ),
+                      ],
+                    ).animate().fadeIn(duration: 350.ms).slideY(begin: 0.04),
                   ),
                 ),
-                // Floating "Done" pill above the keyboard. Visible only while the
-                // keyboard is open. Lets the user dismiss the iOS dial-pad which
-                // otherwise has no return key.
-                if (MediaQuery.of(context).viewInsets.bottom > 0)
-                  Positioned(
-                    right: 16,
-                    // The Scaffold already lifts its body clear of the
-                    // keyboard, so this Stack ends at the keyboard's top
-                    // edge. Adding the inset again floated the pill a whole
-                    // keyboard higher — over the Parent tab, where a tap
-                    // meant for Parent hit Done instead.
-                    bottom: 8,
-                    child: Material(
-                      color: AppColors.primary,
-                      shape: const StadiumBorder(),
-                      elevation: 6,
-                      child: InkWell(
-                        customBorder: const StadiumBorder(),
-                        onTap: () => FocusScope.of(context).unfocus(),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.keyboard_hide_rounded,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                'Done',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
+            // "Done" above the keyboard, for the iOS dial pad. The Scaffold
+            // already lifts its body clear of the keyboard, so this Stack ends
+            // at the keyboard's top edge; adding the inset again floated the
+            // pill a whole keyboard higher, over the Parent tab.
+            if (keyboard)
+              const Positioned(right: 16, bottom: 8, child: KeyboardDonePill()),
+          ],
         ),
       ),
     );
@@ -459,151 +316,62 @@ class _ModeToggle extends StatelessWidget {
   final ValueChanged<_LoginMode> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    Widget tab(String label, IconData icon, _LoginMode value) {
-      final selected = mode == value;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => onChanged(value),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: selected ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: selected
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 18,
-                  color: selected
-                      ? AppColors.primary
-                      : Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.65),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: selected
-                        ? AppColors.primary
-                        : Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.65),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.primarySurface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          tab('Mobile', Icons.phone_android_rounded, _LoginMode.phone),
-          tab('Email', Icons.email_outlined, _LoginMode.email),
+  Widget build(BuildContext context) => PillSwitch<_LoginMode>(
+        value: mode,
+        onChanged: onChanged,
+        options: const [
+          (_LoginMode.phone, 'Mobile', Icons.phone_android_rounded),
+          (_LoginMode.email, 'Email', Icons.email_outlined),
         ],
-      ),
-    );
-  }
+      );
 }
 
-/// Top-level Student / Parent tab switcher.
+/// Top-level Student / Parent switch, filled like the website's tabs.
 class _RoleToggle extends StatelessWidget {
   const _RoleToggle({required this.role, required this.onChanged});
   final _RoleTab role;
   final ValueChanged<_RoleTab> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    Widget tab(String label, IconData icon, _RoleTab value) {
-      final selected = role == value;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => onChanged(value),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.primary : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: selected
-                  ? [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.28),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
+  Widget build(BuildContext context) => PillSwitch<_RoleTab>(
+        value: role,
+        onChanged: onChanged,
+        filled: true,
+        options: const [
+          (_RoleTab.student, 'Student', Icons.school_rounded),
+          (_RoleTab.parent, 'Parent', Icons.family_restroom_rounded),
+        ],
+      );
+}
+
+class _Note extends StatelessWidget {
+  const _Note({required this.icon, required this.text, required this.tone});
+  final IconData icon;
+  final String text;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: tone.bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tone.line),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: tone.fg),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: tone.fg),
+              ),
             ),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon,
-                    size: 18,
-                    color: selected
-                        ? Colors.white
-                        : Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.65)),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: selected
-                        ? Colors.white
-                        : Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.65),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          tab('Student', Icons.school_rounded, _RoleTab.student),
-          tab('Parent', Icons.family_restroom_rounded, _RoleTab.parent),
-        ],
-      ),
-    );
-  }
 }

@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design/app_back_button.dart';
-import '../../../core/design/app_colors.dart';
-import '../../../core/design/app_spacing.dart';
+import '../../../core/design/layout.dart';
+import '../../../core/design/surfaces.dart';
+import '../../../core/design/tokens.dart';
 import '../../auth/domain/student_user.dart';
 import 'providers/assignments_provider.dart';
 import 'providers/attendance_provider.dart';
@@ -19,7 +20,6 @@ import 'widgets/quiz_card.dart';
 import 'widgets/section_empty.dart';
 import 'widgets/section_error.dart';
 import 'widgets/section_loading.dart';
-import '../../../core/design/app_palette.dart';
 
 /// Parent → linked-student detail screen. Each of the 5 sections lazy-loads
 /// its data only when the parent expands the section.
@@ -66,145 +66,72 @@ class _ParentStudentDetailScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final t = context.tokens;
+    final student = widget.student;
+    final grade = student.grade?.trim() ?? '';
     return Scaffold(
-      backgroundColor: context.palette.background,
-      body: RefreshIndicator(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        leading: const AppBackButton(onDark: false),
+        leadingWidth: 64,
+      ),
+      body: PageScroll(
         onRefresh: _refresh,
-        child: CustomScrollView(
-          slivers: [
-            _Header(student: widget.student),
-            SliverPadding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate.fixed([
-                  _LazySection(
-                    index: 0,
-                    icon: Icons.assignment_outlined,
-                    label: 'Assignments',
-                    color: const Color(0xFF1E88E5),
-                    onOpen: () => _loaded.add(0),
-                    builder: (ctx) => _AssignmentsBody(studentId: _id),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _LazySection(
-                    index: 1,
-                    icon: Icons.quiz_outlined,
-                    label: 'Quizzes & Exams',
-                    color: const Color(0xFFE8A838),
-                    onOpen: () => _loaded.add(1),
-                    builder: (ctx) => _QuizzesBody(studentId: _id),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _LazySection(
-                    index: 2,
-                    icon: Icons.bar_chart_rounded,
-                    label: 'Progress Report',
-                    color: const Color(0xFF27AE60),
-                    onOpen: () => _loaded.add(2),
-                    builder: (ctx) => _ProgressBody(studentId: _id),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _LazySection(
-                    index: 3,
-                    icon: Icons.event_available_outlined,
-                    label: 'Attendance',
-                    color: const Color(0xFF9B59B6),
-                    onOpen: () => _loaded.add(3),
-                    builder: (ctx) => _AttendanceBody(studentId: _id),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _LazySection(
-                    index: 4,
-                    icon: Icons.notifications_outlined,
-                    label: 'Activity Feed',
-                    color: AppColors.primary,
-                    onOpen: () => _loaded.add(4),
-                    builder: (ctx) => _ActivityBody(studentId: _id),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  Text(
-                    'Pull down to refresh.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.5)),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                ]),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ────────────────────────────── Header ────────────────────────────────────
-
-class _Header extends StatelessWidget {
-  const _Header({required this.student});
-  final LinkedStudent student;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SliverAppBar(
-      expandedHeight: 220,
-      pinned: true,
-      backgroundColor: AppColors.primary,
-      leading: const AppBackButton(),
-      flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          decoration:
-              const BoxDecoration(gradient: AppColors.authBackgroundGradient),
-          child: SafeArea(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(height: 24),
-                CircleAvatar(
-                  radius: 44,
-                  backgroundColor: Colors.white.withValues(alpha: 0.15),
-                  backgroundImage: (student.avatarUrl?.isNotEmpty ?? false)
-                      ? NetworkImage(student.avatarUrl!)
-                      : null,
-                  child: (student.avatarUrl?.isNotEmpty ?? false)
-                      ? null
-                      : Text(
-                          student.name.isNotEmpty
-                              ? student.name[0].toUpperCase()
-                              : '?',
-                          style: const TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white),
-                        ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(student.name,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                        color: context.palette.onBrand,
-                        fontWeight: FontWeight.w700)),
-                if (student.grade?.isNotEmpty ?? false) ...[
-                  const SizedBox(height: 2),
-                  Text(_grade(student.grade!),
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: Colors.white70)),
-                ],
-              ],
-            ),
+        gap: 12,
+        children: [
+          BrandHero(
+            title: student.name,
+            subtitle: grade.isEmpty
+                ? 'Homework, exams, progress and attendance.'
+                : (grade.toLowerCase().startsWith('grade')
+                    ? grade
+                    : 'Grade $grade'),
+            stat: 'Tap a section to open it',
           ),
-        ),
+          _LazySection(
+            index: 0,
+            icon: Icons.assignment_outlined,
+            label: 'Homework',
+            tone: t.info,
+            onOpen: () => _loaded.add(0),
+            builder: (ctx) => _AssignmentsBody(studentId: _id),
+          ),
+          _LazySection(
+            index: 1,
+            icon: Icons.fact_check_outlined,
+            label: 'Quizzes & Exams',
+            tone: t.warning,
+            onOpen: () => _loaded.add(1),
+            builder: (ctx) => _QuizzesBody(studentId: _id),
+          ),
+          _LazySection(
+            index: 2,
+            icon: Icons.insights_rounded,
+            label: 'Progress Report',
+            tone: t.success,
+            onOpen: () => _loaded.add(2),
+            builder: (ctx) => _ProgressBody(studentId: _id),
+          ),
+          _LazySection(
+            index: 3,
+            icon: Icons.event_available_outlined,
+            label: 'Attendance',
+            tone: t.neutral,
+            onOpen: () => _loaded.add(3),
+            builder: (ctx) => _AttendanceBody(studentId: _id),
+          ),
+          _LazySection(
+            index: 4,
+            icon: Icons.notifications_none_rounded,
+            label: 'Activity Feed',
+            tone: t.danger,
+            onOpen: () => _loaded.add(4),
+            builder: (ctx) => _ActivityBody(studentId: _id),
+          ),
+          const Center(child: MutedText('Pull down to refresh.')),
+        ],
       ),
     );
-  }
-
-  String _grade(String raw) {
-    final t = raw.trim();
-    if (t.toLowerCase().startsWith('grade')) return t;
-    return 'Grade $t';
   }
 }
 
@@ -215,7 +142,7 @@ class _LazySection extends StatefulWidget {
     required this.index,
     required this.icon,
     required this.label,
-    required this.color,
+    required this.tone,
     required this.onOpen,
     required this.builder,
   });
@@ -223,7 +150,7 @@ class _LazySection extends StatefulWidget {
   final int index;
   final IconData icon;
   final String label;
-  final Color color;
+  final Tone tone;
   final VoidCallback onOpen;
   final WidgetBuilder builder;
 
@@ -243,49 +170,33 @@ class _LazySectionState extends State<_LazySection> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      decoration: BoxDecoration(
-        color: context.palette.surface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    final t = context.tokens;
+    return Glass(
+      padding: EdgeInsets.zero,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
             onTap: _toggle,
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                        color: widget.color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12)),
-                    child: Icon(widget.icon, color: widget.color),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
+                  ToneIcon(icon: widget.icon, tone: widget.tone, size: 44),
+                  const SizedBox(width: 14),
                   Expanded(
-                    child: Text(widget.label,
-                        style: theme.textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    child: Text(
+                      widget.label,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
                   AnimatedRotation(
                     turns: _open ? 0.5 : 0.0,
                     duration: const Duration(milliseconds: 180),
-                    child: Icon(Icons.expand_more_rounded,
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      color: t.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -296,8 +207,7 @@ class _LazySectionState extends State<_LazySection> {
             curve: Curves.easeInOut,
             child: _open
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: widget.builder(context),
                   )
                 : const SizedBox.shrink(),
@@ -325,8 +235,7 @@ class _AssignmentsBody extends ConsumerWidget {
       data: (items) => items.isEmpty
           ? const SectionEmpty(
               icon: Icons.assignment_outlined, label: 'No assignments yet.')
-          : Column(
-              children: items.map((a) => AssignmentCard(item: a)).toList()),
+          : _Rows(children: [for (final a in items) AssignmentCard(item: a)]),
     );
   }
 }
@@ -345,7 +254,7 @@ class _QuizzesBody extends ConsumerWidget {
       data: (items) => items.isEmpty
           ? const SectionEmpty(
               icon: Icons.quiz_outlined, label: 'No quizzes yet.')
-          : Column(children: items.map((q) => QuizCard(item: q)).toList()),
+          : _Rows(children: [for (final q in items) QuizCard(item: q)]),
     );
   }
 }
@@ -387,9 +296,9 @@ class _AttendanceBody extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AttendanceSummaryRow(summary: data.summary),
-            const SizedBox(height: AppSpacing.md),
-            const Divider(height: 1),
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: 12),
+            Divider(height: 1, color: context.tokens.border),
+            const SizedBox(height: 4),
             ...data.records
                 .map((r) => AttendanceRecordTile(record: r))
                 .toList(),
@@ -416,11 +325,29 @@ class _ActivityBody extends ConsumerWidget {
           ? const SectionEmpty(
               icon: Icons.notifications_none_rounded, label: 'No activity yet.')
           : Column(
-              children: items
-                  .map((n) =>
-                      ActivityNotificationCard(studentId: studentId, item: n))
-                  .toList(),
+              children: [
+                for (final n in items) ...[
+                  ActivityNotificationCard(studentId: studentId, item: n),
+                  const SizedBox(height: 6),
+                ],
+              ],
             ),
     );
   }
+}
+
+/// Rows split by hairlines, as the website's lists inside a pane.
+class _Rows extends StatelessWidget {
+  const _Rows({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          for (final (i, c) in children.indexed) ...[
+            if (i > 0) Divider(height: 1, color: context.tokens.border),
+            c,
+          ],
+        ],
+      );
 }

@@ -15,4 +15,4 @@ against the server. See `docs/PLAN.md`.
 **Acceptance.** `flutter analyze` shows no errors; `flutter test` passes (148
 before, 148 after).
 
-**Status.** Done 2026-12-10, branch `feat/website-parity`, not committed yet.
+**Status.** Done 2026-12-10, 05b2d2c on `feat/website-parity`.

@@ -1,121 +1,97 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/design/app_colors.dart';
-import '../../core/design/app_spacing.dart';
+import '../../core/design/components.dart';
+import '../../core/design/layout.dart';
+import '../../core/design/surfaces.dart';
+import '../../core/design/tokens.dart';
 import '../../core/utils/legal_links.dart';
 import '../auth/domain/student_user.dart';
 import '../auth/presentation/auth_controller.dart';
 import 'student_detail/parent_student_detail_screen.dart';
-import '../../core/design/app_palette.dart';
 
-/// Parent home — shows all linked students and lets the parent tap into each.
+/// Parent home, as the website's parent portal: a welcome, then each linked
+/// child as a card that opens their page.
 class ParentHomeScreen extends ConsumerWidget {
   const ParentHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final t = context.tokens;
     final user = ref.watch(authControllerProvider).user;
-    final students = user?.linkedStudents ?? const [];
+    final students = user?.linkedStudents ?? const <LinkedStudent>[];
 
     return Scaffold(
-      backgroundColor: context.palette.background,
-      body: CustomScrollView(
-        slivers: [
-          // ── App bar ──────────────────────────────────────────────────
-          SliverAppBar(
-            expandedHeight: 160,
-            pinned: true,
-            backgroundColor: AppColors.primary,
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: const BoxDecoration(
-                  gradient: AppColors.authBackgroundGradient,
-                ),
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg, 60, AppSpacing.lg, AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text(
-                      user?.name.isNotEmpty == true
-                          ? 'Hello, ${user!.name}'
-                          : 'Parent Portal',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: context.palette.onBrand,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      students.isEmpty
-                          ? 'Parent portal'
-                          : '${students.length} student${students.length == 1 ? '' : 's'} linked to your account',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: Colors.white70),
-                    ),
-                  ],
-                ),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            // The mark is navy; on the dark bar it sits on a white tile.
+            Container(
+              padding: t.isDark ? const EdgeInsets.all(4) : EdgeInsets.zero,
+              decoration: BoxDecoration(
+                color: t.isDark ? Colors.white : null,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Image.asset(
+                'assets/images/loay-logo-128.webp',
+                height: t.isDark ? 30 : 36,
+                semanticLabel: 'Loay',
               ),
             ),
-            actions: [
-              IconButton(
-                tooltip: 'Privacy policy',
-                icon: const Icon(
-                  Icons.privacy_tip_outlined,
-                  color: Colors.white,
-                ),
-                onPressed: () =>
-                    LegalLinks.open(context, LegalLinks.privacyPolicy),
+            const SizedBox(width: 10),
+            const Flexible(
+              child: Text(
+                'Mr. Loay Motawie',
+                overflow: TextOverflow.ellipsis,
               ),
-              IconButton(
-                tooltip: 'Sign out',
-                icon: const Icon(Icons.logout_rounded, color: Colors.white),
-                onPressed: () {
-                  ref.read(authControllerProvider.notifier).logout();
-                  // Navigation to /login is handled centrally in app.dart.
-                },
-              ),
-            ],
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Privacy policy',
+            icon: const Icon(Icons.privacy_tip_outlined),
+            onPressed: () => LegalLinks.open(context, LegalLinks.privacyPolicy),
           ),
-
-          // ── Content ──────────────────────────────────────────────────
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout_rounded),
+            onPressed: () {
+              ref.read(authControllerProvider.notifier).logout();
+              // Navigation to /login is handled centrally in app.dart.
+            },
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: PageScroll(
+        children: [
+          BrandHero(
+            title: user?.name.isNotEmpty == true
+                ? 'Hello,\n${user!.name.trim().split(RegExp(r'\s+')).first}'
+                : 'Parent portal',
+            subtitle: students.isEmpty
+                ? 'Your child’s homework, exams and attendance.'
+                : '${students.length} '
+                    '${students.length == 1 ? 'child' : 'children'} '
+                    'linked to your account.',
+          ),
           if (students.isEmpty)
-            SliverFillRemaining(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.family_restroom_rounded,
-                        size: 72,
-                        color:
-                            theme.colorScheme.primary.withValues(alpha: 0.2)),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text('No students linked yet',
-                        style: theme.textTheme.titleMedium),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Ask the school to link your phone number\nto your child\'s account.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.55)),
-                    ),
-                  ],
-                ),
+            const Glass(
+              child: EmptyState(
+                title: 'No students linked yet',
+                message: "Ask the school to link your phone number to your "
+                    "child's account.",
+                icon: Icons.family_restroom_rounded,
               ),
             )
           else
-            SliverPadding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, i) => _StudentCard(student: students[i]),
-                  childCount: students.length,
-                ),
-              ),
+            ResponsiveGrid(
+              phone: 1,
+              tablet: 2,
+              children: [for (final s in students) _StudentCard(student: s)],
             ),
         ],
       ),
@@ -123,7 +99,7 @@ class ParentHomeScreen extends ConsumerWidget {
   }
 }
 
-/// Formats a raw grade value: "9" → "Grade 9", "Grade 9" → "Grade 9" (idempotent).
+/// Formats a raw grade value: "9" → "Grade 9", "Grade 9" → "Grade 9".
 String _formatGrade(String raw) {
   final trimmed = raw.trim();
   if (trimmed.toLowerCase().startsWith('grade')) return trimmed;
@@ -136,81 +112,45 @@ class _StudentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg)),
-      elevation: 0,
-      color: context.palette.surface,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ParentStudentDetailScreen(student: student),
-          ),
+    final t = context.tokens;
+    final hasPhoto = student.avatarUrl?.isNotEmpty ?? false;
+    return Glass(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ParentStudentDetailScreen(student: student),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            children: [
-              // Avatar
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: context.palette.surfaceTinted,
-                backgroundImage: (student.avatarUrl?.isNotEmpty ?? false)
-                    ? NetworkImage(student.avatarUrl!)
-                    : null,
-                child: (student.avatarUrl?.isNotEmpty ?? false)
-                    ? null
-                    : Text(
-                        student.name.isNotEmpty
-                            ? student.name[0].toUpperCase()
-                            : '?',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              // Info
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      student.name,
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    if (student.grade?.isNotEmpty ?? false) ...[
-                      const SizedBox(height: 2),
-                      Container(
-                        margin: const EdgeInsets.only(top: 4),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: context.palette.surfaceTinted,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          _formatGrade(student.grade!),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ],
+      ),
+      child: Row(
+        children: [
+          if (hasPhoto)
+            CircleAvatar(
+              radius: 28,
+              backgroundImage: NetworkImage(student.avatarUrl!),
+            )
+          else
+            AvatarInitials(name: student.name, size: 56),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  student.name,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-              ),
-              // Arrow
-              Icon(Icons.chevron_right_rounded,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
-            ],
+                if (student.grade?.isNotEmpty ?? false) ...[
+                  const SizedBox(height: 6),
+                  ToneChip(
+                    label: _formatGrade(student.grade!),
+                    tone: t.info,
+                    outlined: false,
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+          Icon(Icons.chevron_right_rounded, color: t.textDisabled),
+        ],
       ),
     );
   }

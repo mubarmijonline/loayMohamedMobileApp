@@ -4,6 +4,8 @@ import 'package:shimmer/shimmer.dart';
 
 import 'app_colors.dart';
 import 'app_palette.dart';
+import 'surfaces.dart';
+import 'tokens.dart';
 import 'app_spacing.dart';
 
 class AppLogo extends StatelessWidget {
@@ -93,7 +95,7 @@ class _LoaySmilePainter extends CustomPainter {
 
 // ───────────────────────────── PremiumCard ─────────────────────────────
 
-/// Surface card matching the brief: white, radius 16, soft shadow, 0 margin.
+/// A card on the website's glass. [gradient] makes a brand-wash card instead.
 class PremiumCard extends StatelessWidget {
   const PremiumCard({
     super.key,
@@ -112,38 +114,18 @@ class PremiumCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadius.xl);
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = scheme.surface;
-    // In dark mode shadows are invisible against the dark scaffold, so always
-    // draw a subtle outline so cards remain distinguishable. In light mode
-    // we keep the soft drop shadow.
-    final effectiveBorder = borderColor ??
-        (gradient == null && isDark
-            ? scheme.outline.withValues(alpha: 0.35)
-            : null);
+    if (gradient == null) {
+      return Glass(padding: padding, onTap: onTap, child: child);
+    }
+    final radius = BorderRadius.circular(16);
     return Material(
-      color: gradient == null ? surface : Colors.transparent,
+      color: Colors.transparent,
       borderRadius: radius,
-      elevation: 0,
       child: Ink(
         decoration: BoxDecoration(
-          color: gradient == null ? surface : null,
           gradient: gradient,
           borderRadius: radius,
-          border: effectiveBorder == null
-              ? null
-              : Border.all(color: effectiveBorder, width: 1),
-          boxShadow: gradient == null && !isDark
-              ? const [
-                  BoxShadow(
-                    color: AppColors.shadow,
-                    blurRadius: 18,
-                    offset: Offset(0, 8),
-                  ),
-                ]
-              : null,
+          border: borderColor == null ? null : Border.all(color: borderColor!),
         ),
         child: InkWell(
           borderRadius: radius,
@@ -306,29 +288,29 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // In dark mode the caller's pastel would be the brightest thing on the
-    // card, so the fill is derived from the badge's own foreground instead.
-    // Light mode keeps the exact colour it was given.
+    // A fixed pastel would blaze on a dark card; the fill comes from the
+    // badge's own colour there, as the website's dark tones do.
     final fill =
-        context.palette.isDark ? color.withValues(alpha: 0.18) : background;
+        context.tokens.isDark ? color.withValues(alpha: 0.16) : background;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
+            Icon(icon, size: 13, color: context.tokens.isDark ? color.withValues(alpha: 1) : color),
             const SizedBox(width: 4),
           ],
           Text(
-            label[0].toUpperCase() + label.substring(1),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            label.isEmpty ? label : label[0].toUpperCase() + label.substring(1),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: color,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
           ),
         ],
@@ -366,9 +348,9 @@ class ProgressBar extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: LinearProgressIndicator(
         value: value.clamp(0, 1).toDouble(),
-        minHeight: 8,
-        backgroundColor: context.palette.divider,
-        valueColor: AlwaysStoppedAnimation<Color>(color ?? AppColors.accent),
+        minHeight: 6,
+        backgroundColor: context.tokens.surface2,
+        valueColor: AlwaysStoppedAnimation<Color>(color ?? context.tokens.primary),
       ),
     );
   }
@@ -390,13 +372,13 @@ class SkeletonBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Shimmer.fromColors(
-      baseColor: context.palette.divider,
-      highlightColor: context.palette.surfaceAlt,
+      baseColor: context.tokens.surface2,
+      highlightColor: context.tokens.hover,
       child: Container(
         height: height,
         width: width,
         decoration: BoxDecoration(
-          color: context.palette.surfaceAlt,
+          color: context.tokens.surface2,
           borderRadius: BorderRadius.circular(radius),
         ),
       ),
@@ -490,7 +472,7 @@ class _LayeredCircles extends StatelessWidget {
             height: 140,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppColors.accent.withValues(alpha: 0.06),
+              color: context.tokens.primary.withValues(alpha: 0.06),
             ),
           ),
           Container(
@@ -498,7 +480,7 @@ class _LayeredCircles extends StatelessWidget {
             height: 110,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppColors.primary.withValues(alpha: 0.06),
+              color: context.tokens.primary.withValues(alpha: 0.08),
             ),
           ),
           Container(
@@ -506,14 +488,14 @@ class _LayeredCircles extends StatelessWidget {
             height: 80,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: context.palette.surface,
-              border: Border.all(color: context.palette.divider),
+              color: context.tokens.surface,
+              border: Border.all(color: context.tokens.border),
             ),
             alignment: Alignment.center,
             child: Icon(
               icon,
               size: 36,
-              color: AppColors.primary.withValues(alpha: 0.7),
+              color: context.tokens.primary,
             ),
           ),
         ],
@@ -621,15 +603,15 @@ class AvatarInitials extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.primary,
+        color: context.tokens.primary,
       ),
       child: Text(
         initials,
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
+              color: context.tokens.onPrimary,
+              fontWeight: FontWeight.w500,
               fontSize: size * 0.38,
               height: 1,
             ),
@@ -640,7 +622,7 @@ class AvatarInitials extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.accent, width: 2),
+        border: Border.all(color: context.tokens.primary, width: 2),
       ),
       child: inner,
     );
