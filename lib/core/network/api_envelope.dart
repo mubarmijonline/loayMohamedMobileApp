@@ -35,8 +35,13 @@ class ApiEnvelope<T> {
     return ApiEnvelope<T>(
       success: ok,
       data: ok && data != null ? parser(data as Object) : null,
-      errorCode: err is Map ? err['code']?.toString() : null,
-      errorMessage: err is Map ? err['message']?.toString() : null,
+      errorCode: err is Map
+          ? err['code']?.toString()
+          : (err is String && !err.contains(' ') ? err : null),
+      // The website's API sends the message as `error` itself.
+      errorMessage: err is Map
+          ? err['message']?.toString()
+          : (body['message']?.toString() ?? (err is String ? err : null)),
       errorDetails: err is Map ? err['details'] : null,
     );
   }

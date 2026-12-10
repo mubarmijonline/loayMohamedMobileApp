@@ -35,6 +35,8 @@ import 'package:loay_mohamed_elearning/features/settings/settings_screen.dart';
 import 'package:loay_mohamed_elearning/features/subjects/subject_detail_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'areas/all.dart';
+
 const _out = String.fromEnvironment('PREVIEW_OUT');
 
 String _iso(int days) =>
@@ -288,6 +290,8 @@ Object? _parentAnswer(String p) {
 
 Object? _answer(String path, Map<String, dynamic> q) {
   final p = path.replaceFirst(RegExp(r'^.*/api/v1'), '');
+  // The website's own API through the app's bridge: each area answers its own.
+  if (p.startsWith('/web/')) return webAnswer(p.substring(5), q);
   if (p == '/auth/me') return _asParent ? _parent : _user;
   if (p.startsWith('/parent/students/')) return _parentAnswer(p);
   if (p == '/student/profile') return {'user': _user};
@@ -481,6 +485,7 @@ void main() {
     'parent-child': () => const ParentStudentDetailScreen(
           student: LinkedStudent(id: 'u1', name: 'Sara Ahmed', grade: '10'),
         ),
+    ...areaScreens,
   };
 
   for (final screen in screens.entries) {

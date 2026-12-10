@@ -37,6 +37,12 @@ class ErrorMapper {
         code = err['code']?.toString();
         message = err['message']?.toString();
         details = err['details'];
+      } else if (err is String && err.isNotEmpty) {
+        // The website's own API (reached through /api/v1/web/) answers
+        // `{error: "Text"}`, sometimes `{error: "code", message: "Text"}`.
+        final spaced = err.contains(' ');
+        code = spaced ? null : err;
+        message = data['message']?.toString() ?? err;
       } else {
         message = data['message']?.toString();
       }
