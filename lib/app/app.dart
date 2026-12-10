@@ -21,7 +21,6 @@ import '../features/profile/complete_profile_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/subjects/subject_detail_screen.dart';
 import '../features/subjects/subjects_screen.dart';
-import '../features/videos/class_videos_screen.dart';
 import 'app_shell.dart';
 
 class LoayMohamedApp extends ConsumerStatefulWidget {
@@ -177,26 +176,6 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
             builder: (_) => AssignmentDetailScreen(id: id),
             settings: settings,
           );
-        }
-        // Class videos (Cloudflare Stream): /classes/:id/videos
-        // Optional `?group=<title>` query string deep-links to a specific
-        // lesson group inside the list.
-        if (name.startsWith('/classes/') && name.contains('/videos')) {
-          final uri = Uri.parse(name);
-          final segments = uri.pathSegments;
-          if (segments.length >= 3 &&
-              segments[0] == 'classes' &&
-              segments[2] == 'videos') {
-            final classId = segments[1];
-            final group = uri.queryParameters['group'];
-            return MaterialPageRoute(
-              builder: (_) => ClassVideosScreen(
-                classId: classId,
-                highlightGroup: group,
-              ),
-              settings: settings,
-            );
-          }
         }
         switch (name) {
           case '/parent/home':

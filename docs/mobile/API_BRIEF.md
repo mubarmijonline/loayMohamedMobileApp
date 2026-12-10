@@ -414,6 +414,25 @@ not a Drive item.
 Shares one implementation with the portal:
 `backend/app/services/drive_stream.py`.
 
+`?proxy=1&why=<reason>` marks a fallback from R2 (below): served the same way,
+and counted toward the owner alert and the automatic R2 switch-off
+(backend milestone 75). This route never redirects.
+
+### `GET /student/content/<content_id>/video-link`
+
+Auth, same enrolment checks and `?quality=phone` as `/drive-stream`. Added
+2026-12-10.
+
+`200` → `{ url, expires_in }`: a signed Cloudflare R2 link for the lesson and
+its lifetime in seconds (3600), or `{ url: null, expires_in: 0 }` when R2 is not
+serving it (switched off, copy not made yet). `Cache-Control: private, no-store`.
+
+Play `url` **without** an Authorization header: it carries its own signature
+and plays for anyone until it expires. Ask again a few minutes before expiry
+and continue from the same place. If it errors or stalls, play `/drive-stream`
+with `?proxy=1&why=` for the rest of the lesson. The app's rules are in
+`lib/features/content_player/r2_playback.dart`.
+
 ### `GET /student/content/<content_id>/resume`
 `mobile_api/__init__.py:1153`.
 `200` → `{ resume_from, total_watched, completion_percent }`, zeros when the

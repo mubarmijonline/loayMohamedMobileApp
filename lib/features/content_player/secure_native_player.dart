@@ -10,6 +10,7 @@ import '../../core/security/capture_event.dart';
 import '../../core/security/screen_guard.dart';
 import '../_shared/models.dart';
 import 'player_seek.dart';
+import 'r2_playback.dart';
 import 'watermark_layer.dart';
 
 /// Native player for Drive content.
@@ -47,9 +48,14 @@ class SecureNativePlayer extends StatefulWidget {
     this.onPlayingChanged,
     this.onEnded,
     this.onError,
+    this.linkSource,
   });
 
   final ContentEmbed embed;
+
+  /// Asks the server for a signed R2 link for this lesson; null means play
+  /// the proxy. See [R2Playback]. Without it the proxy is always used.
+  final Future<VideoLink?> Function()? linkSource;
   final String watermark;
 
   /// `Bearer <access_token>`. The proxy rejects the request without it.
@@ -105,6 +111,39 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     _open();
   }
 
+  /// Our own proxy URL, checked once in [_open].
+  Uri? _proxy;
+
+  /// The R2 link now playing; null while on the proxy.
+  VideoLink? _link;
+
+  /// A swap to a fresh link or to the proxy is under way.
+  bool _switching = false;
+
+  /// When buffering on R2 began, for the stall watchdog.
+  DateTime? _bufferingSince;
+
+  /// The first open succeeded; from then on swaps and [_onTick] take over.
+  bool _opened = false;
+
+  /// The last place seen while the player was healthy.
+  Duration _lastPosition = Duration.zero;
+
+  /// Runs the R2 checks between ticks: a frozen stream sends no ticks, and
+  /// a paused one none either, so neither a stall nor an expiry would be seen.
+  Timer? _r2Watch;
+
+  VideoPlayerController _controllerFor(Uri url, {required bool withAuth}) =>
+      VideoPlayerController.networkUrl(
+        url,
+        // An R2 link carries its own signature; a Bearer header next to it
+        // could make R2 refuse the request, and it must never leave our origin.
+        httpHeaders: {
+          if (withAuth && widget.authHeader != null)
+            'Authorization': widget.authHeader!,
+        },
+      );
+
   Future<void> _open() async {
     final url = Uri.tryParse(widget.embed.playbackUrl);
     // `Uri.tryParse` accepts a bare path and returns a valid *relative* Uri,
@@ -117,26 +156,36 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       });
       return;
     }
-    final c = VideoPlayerController.networkUrl(
-      url,
-      httpHeaders: {
-        if (widget.authHeader != null) 'Authorization': widget.authHeader!,
-      },
-    );
+    _proxy = url;
+    _clock.start();
+    // R2 first when the server offers it (milestone 75); the proxy otherwise.
+    final source = widget.linkSource;
+    final link =
+        source != null && widget.embed.isProxied ? await source() : null;
+    if (!mounted) return;
+    _link = link;
+    final c = link != null
+        ? _controllerFor(Uri.parse(link.url), withAuth: false)
+        : _controllerFor(url, withAuth: true);
     _controller = c;
     c.addListener(_onTick);
-    _clock.start();
     try {
       await c.initialize();
       if (!mounted) return;
-      // Diagnostics, without the URL: how long the proxy takes to give the
+      // Diagnostics, without the URL: how long the server takes to give the
       // player enough of the file to start. The server half of this is
       // docs/mobile/BACKEND_VIDEO_STREAMING.md.
-      AppLogger.I.i('Video: ready after ${_clock.elapsedMilliseconds} ms');
+      AppLogger.I.i('Video: ready after ${_clock.elapsedMilliseconds} ms '
+          '(${link != null ? "r2" : "proxy"})');
       if (widget.startAtSeconds > 3) {
         await c.seekTo(Duration(seconds: widget.startAtSeconds));
       }
       await c.play();
+      _opened = true;
+      _r2Watch = Timer.periodic(const Duration(seconds: 5), (_) {
+        final now = _controller;
+        if (mounted && now != null) _watchR2(now);
+      });
       setState(() => _loading = false);
     } on Object catch (e) {
       // Never surface the URL in an error — it is a video credential. The
@@ -144,6 +193,10 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       // 404 or an undecodable response.
       AppLogger.I.e('Native player failed to initialise: $e');
       if (!mounted) return;
+      if (_link != null) {
+        await _fallBack('e_init');
+        return;
+      }
       setState(() {
         _loading = false;
         _failed = true;
@@ -152,15 +205,146 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     }
   }
 
+  /// Swaps to a fresh R2 link at the same place, before this one expires.
+  Future<void> _refreshLink() async {
+    _switching = true;
+    final link = await widget.linkSource?.call();
+    if (!mounted) return;
+    if (link == null) {
+      // R2 switched off, or no answer: the old way for the rest of the lesson.
+      await _fallBack('expired');
+      return;
+    }
+    await _swapTo(
+      _controllerFor(Uri.parse(link.url), withAuth: false),
+      link: link,
+    );
+  }
+
+  /// R2 failed: the proxy for the rest of this lesson, telling the server why.
+  Future<void> _fallBack(String why) async {
+    final proxy = _proxy;
+    if (proxy == null) return;
+    _switching = true;
+    AppLogger.I.w('Video: R2 failed ($why), playing from the server');
+    await _swapTo(
+      _controllerFor(R2Playback.proxyFallback(proxy, why), withAuth: true),
+      link: null,
+    );
+  }
+
+  /// Opens [next] at the place the student is now, keeps playing if they were,
+  /// then retires the old player. A failure here on R2 falls back; on the
+  /// proxy it shows the error view.
+  Future<void> _swapTo(
+    VideoPlayerController next, {
+    required VideoLink? link,
+  }) async {
+    final old = _controller;
+    // Before the first successful open there is nothing to keep: start
+    // playing at the resume point, as [_open] would have.
+    final play = !_opened || _seeded;
+    try {
+      await next.initialize();
+      if (!mounted) {
+        await next.dispose();
+        return;
+      }
+      // The last place seen while healthy, not `old.value.position`: after an
+      // error video_player has already reset that to zero.
+      final at = _lastPosition > Duration.zero
+          ? _lastPosition
+          : Duration(
+              seconds: widget.startAtSeconds > 3 ? widget.startAtSeconds : 0,
+            );
+      await next.seekTo(at);
+      if (play) await next.play();
+      old?.removeListener(_onTick);
+      await old?.pause();
+      next.addListener(_onTick);
+      _opened = true;
+      setState(() {
+        _controller = next;
+        _link = link;
+        _bufferingSince = null;
+        _loading = false;
+        _failed = false;
+      });
+      _switching = false;
+      // After the frame, so the controls have moved to the new player.
+      WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+    } on Object catch (e) {
+      AppLogger.I.e('Native player failed to switch source: $e');
+      await next.dispose();
+      if (!mounted) return;
+      if (link != null) {
+        await _fallBack('e_refresh');
+        return;
+      }
+      _switching = false;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+      widget.onError?.call();
+    }
+  }
+
+  /// R2 upkeep on every tick: an error or a long stall falls back, and a link
+  /// near its expiry is swapped for a fresh one. True when a swap started.
+  bool _watchR2(VideoPlayerController c) {
+    final link = _link;
+    if (link == null || _switching) return false;
+    if (c.value.hasError) {
+      _fallBack('error');
+      return true;
+    }
+    final now = DateTime.now();
+    if (c.value.isBuffering && c.value.isPlaying) {
+      final since = _bufferingSince ??= now;
+      if (now.difference(since) >= R2Playback.stallLimit) {
+        _fallBack('stall');
+        return true;
+      }
+    } else {
+      _bufferingSince = null;
+    }
+    if (R2Playback.needsRefresh(link.expiresAt, now)) {
+      _refreshLink();
+      return true;
+    }
+    return false;
+  }
+
   void _onTick() {
     final c = _controller;
-    if (c == null || !c.value.isInitialized) return;
+    // Until the first open succeeds, [_open] handles every failure itself.
+    if (c == null || !_opened) return;
+    // Place and play state only while healthy: an error resets both, and a
+    // swap needs them as they were.
+    if (c.value.isInitialized && !c.value.hasError) {
+      _lastPosition = c.value.position;
+      final playing = c.value.isPlaying;
+      if (playing != _seeded) {
+        _seeded = playing;
+        widget.onPlayingChanged?.call(playing);
+      }
+    }
 
+    if (_watchR2(c)) return;
+    // The old player may report the error that started a swap; the swap
+    // decides what happens next.
+    if (_switching) return;
+
+    // Checked before isInitialized: on an error video_player replaces the
+    // value with one that is not initialised and sits at zero, so a check
+    // after it never saw a mid-lesson failure.
     if (c.value.hasError && !_failed) {
       setState(() => _failed = true);
       widget.onError?.call();
       return;
     }
+    if (!c.value.isInitialized) return;
 
     if (!_loggedFirstFrame &&
         c.value.isPlaying &&
@@ -171,11 +355,6 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
           .i('Video: first frame after ${_clock.elapsedMilliseconds} ms');
     }
 
-    final playing = c.value.isPlaying;
-    if (playing != _seeded) {
-      _seeded = playing;
-      widget.onPlayingChanged?.call(playing);
-    }
     widget.onPositionChanged?.call(
       c.value.position.inSeconds,
       c.value.duration.inSeconds,
@@ -229,6 +408,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _watermarkTimer?.cancel();
+    _r2Watch?.cancel();
     _guardSub?.cancel();
     _controller?.removeListener(_onTick);
     _controller?.dispose();

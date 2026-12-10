@@ -306,17 +306,3 @@ final contentResumeProvider = FutureProvider.family<ResumeState, String>(
   (ref, id) => ref.read(studentRepositoryProvider).contentResume(id),
 );
 
-// ───────────────── Cloudflare Stream videos (new pipeline) ─────────────────
-
-/// Lists every video assigned to a class, grouped by lesson (group_title).
-final classVideosProvider = FutureProvider.family<ClassVideos, String>(
-  (ref, classId) => ref.read(studentRepositoryProvider).classVideos(classId),
-);
-
-/// Mints a short-lived signed playback ticket. We don't auto-cache this
-/// because the URL expires; the player asks for it on first mount and
-/// re-asks on resume from background when [PlaybackTicket.isFresh] is false.
-final videoPlaybackProvider =
-    FutureProvider.family.autoDispose<PlaybackTicket, String>(
-  (ref, videoId) => ref.read(studentRepositoryProvider).videoPlayback(videoId),
-);

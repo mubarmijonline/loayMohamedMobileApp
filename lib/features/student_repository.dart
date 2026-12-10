@@ -18,14 +18,6 @@ class StudentRepository {
 
   String get _v1 => AppEnv.I.apiV1Prefix;
 
-  /// New Cloudflare Stream surface lives outside the /v1 namespace.
-  /// Keep this constant so the path is easy to point at a different prefix
-  /// later if the backend reshuffles.
-  static const _streamPrefix = '/api/student';
-
-  /// Security telemetry endpoint (see SecureStreamPlayer).
-  static const _securityEventPath = '/api/security/event';
-
   // ---------- Dashboard / Subjects ----------
 
   Future<StudentDashboard> dashboard() => _get<StudentDashboard>(
@@ -163,6 +155,25 @@ class StudentRepository {
     }
   }
 
+  /// `GET /student/content/<id>/video-link` — a signed R2 link for this
+  /// lesson, or null to play the proxy as before.
+  ///
+  /// Never throws: a server without the route (404), R2 switched off, or any
+  /// network problem all mean "the old way", which always works.
+  Future<VideoLink?> videoLink(String contentId) async {
+    try {
+      final res = await _client.dio
+          .get<dynamic>('$_v1/student/content/$contentId/video-link');
+      final body = res.data;
+      if (body is! Map || body['success'] != true || body['data'] is! Map) {
+        return null;
+      }
+      return VideoLink.fromJson(Map<String, dynamic>.from(body['data'] as Map));
+    } on Object {
+      return null;
+    }
+  }
+
   /// `stream_url` comes back as a path, not a URL. Dio would resolve it
   /// against `baseUrl`; the players cannot, so it is resolved here — once, at
   /// the boundary — rather than in two player widgets that would each have to
@@ -250,115 +261,6 @@ class StudentRepository {
         ['$_v1/student/progress/$subjectId'],
         SubjectProgress.fromJson,
       );
-
-  // ---------- Cloudflare Stream videos (LEGACY / UNVERIFIED) ----------
-  //
-  // WARNING: none of the `/api/student/*` routes below, nor
-  // `/api/security/event`, appear anywhere in `docs/mobile/API_BRIEF.md`,
-  // which was verified against the backend source on 2026-09-04 and
-  // supersedes the older `MOBILE_API_ENDPOINTS.txt` (see §13.6).
-  //
-  // Treat them as unavailable until the backend team confirms otherwise:
-  //  * Video playback goes through `/student/content/<id>/embed` (§6).
-  //  * Watch tracking goes through `/student/watch-heartbeat` (§6).
-  //  * There is NO capture-report endpoint — screenshot/recording events must
-  //    be queued locally, not posted (see ScreenGuard).
-  //
-  // Callers should expect 404. Do not build new screens on these.
-
-  /// Lists every video assigned to [classId], grouped by `group_title`.
-  /// Backend filters out `is_visible=false` rows and expired enrollments.
-  Future<ClassVideos> classVideos(String classId) async {
-    try {
-      final res = await _client.dio
-          .get<dynamic>('$_streamPrefix/classes/$classId/videos');
-      final body = res.data;
-      // The endpoint returns `{ ok, class, groups }` directly, not the
-      // {success, data:{}} envelope the v1 namespace uses.
-      if (body is Map<String, dynamic> &&
-          (body['ok'] == true || body['success'] == true)) {
-        return ClassVideos.fromJson(body);
-      }
-      if (body is Map) {
-        return ClassVideos.fromJson(Map<String, dynamic>.from(body));
-      }
-      throw ErrorMapper.fromObject('Malformed videos response');
-    } on DioException catch (e) {
-      throw ErrorMapper.fromDio(e);
-    }
-  }
-
-  /// Mints a fresh signed playback ticket for [videoId]. The returned URLs
-  /// expire (see [PlaybackTicket.expiresAt]); callers MUST refresh before use
-  /// after resuming from background.
-  Future<PlaybackTicket> videoPlayback(String videoId) async {
-    try {
-      final res = await _client.dio
-          .post<dynamic>('$_streamPrefix/videos/$videoId/playback');
-      final body = res.data;
-      if (body is Map) {
-        final map = Map<String, dynamic>.from(body);
-        if (map['ok'] == false || map['success'] == false) {
-          final err = map['error'];
-          throw ErrorMapper.fromObject(
-            (err is Map ? err['message'] : null) ?? 'Playback unavailable',
-          );
-        }
-        return PlaybackTicket.fromJson(map);
-      }
-      throw ErrorMapper.fromObject('Malformed playback response');
-    } on DioException catch (e) {
-      throw ErrorMapper.fromDio(e);
-    }
-  }
-
-  /// Reports playback progress for [videoId]. Sent every 15 s as a `tick`,
-  /// once as `completed` when position/duration ≥ 0.9, and once as `pause`
-  /// on dispose / background.
-  Future<void> videoProgress({
-    required String videoId,
-    required int positionSeconds,
-    required int durationSeconds,
-    required String event, // 'tick' | 'completed' | 'pause'
-  }) async {
-    try {
-      await _client.dio.post<dynamic>(
-        '$_streamPrefix/videos/$videoId/progress',
-        data: {
-          'position': positionSeconds,
-          'duration': durationSeconds,
-          'event': event,
-        },
-      );
-    } on DioException {
-      // Best-effort — next tick will retry.
-    }
-  }
-
-  /// Security telemetry — fire-and-forget.
-  ///
-  /// NOT IN THE API BRIEF. There is no capture-report route in the verified
-  /// contract; this will 404 until the backend adds one. Events are queued by
-  /// `ScreenGuard` locally and this is only attempted opportunistically.
-  @Deprecated('No such endpoint in API_BRIEF. Pending backend work.')
-  Future<void> postSecurityEvent({
-    required String event,
-    String? videoId,
-    Map<String, dynamic>? deviceInfo,
-  }) async {
-    try {
-      await _client.dio.post<dynamic>(
-        _securityEventPath,
-        data: {
-          'event': event,
-          if (videoId != null) 'video_id': videoId,
-          if (deviceInfo != null) 'device_info': deviceInfo,
-        },
-      );
-    } on DioException {
-      // Telemetry is best-effort; never fail the player on this.
-    }
-  }
 
   // ---------- Assignments / Quizzes ----------
 

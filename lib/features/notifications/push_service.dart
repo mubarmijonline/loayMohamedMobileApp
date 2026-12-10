@@ -195,20 +195,7 @@ class PushService {
     final deepLink = n.additionalData?['deep_link']?.toString();
     if (deepLink != null && deepLink.startsWith('/')) return deepLink;
     final category = n.additionalData?['category']?.toString();
-    final kind = n.additionalData?['kind']?.toString();
     final id = n.additionalData?['id']?.toString();
-    // Cloudflare Stream video deep link:
-    //   data: { kind: 'video', class_id: '...', group_title: '...' }
-    if (kind == 'video' || category == 'video') {
-      final classId = n.additionalData?['class_id']?.toString();
-      final group = n.additionalData?['group_title']?.toString();
-      if (classId != null && classId.isNotEmpty) {
-        if (group != null && group.isNotEmpty) {
-          return '/classes/$classId/videos?group=${Uri.encodeComponent(group)}';
-        }
-        return '/classes/$classId/videos';
-      }
-    }
     switch (category) {
       case 'announcement':
         return '/announcements';

@@ -485,6 +485,12 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
         title: widget.title,
         poster: _poster(),
         onRetry: _reload,
+        // R2 first when the server offers it (milestone 75).
+        linkSource: () {
+          final StudentRepository repo =
+              _repo ?? ref.read(studentRepositoryProvider);
+          return repo.videoLink(widget.contentId);
+        },
         onPlayingChanged: _onPlayingChanged,
         onPositionChanged: _onPositionChanged,
         onEnded: () {

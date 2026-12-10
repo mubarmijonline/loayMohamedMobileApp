@@ -596,6 +596,31 @@ class ContentEmbed extends Equatable {
       ];
 }
 
+/// `GET /student/content/<id>/video-link`: a signed Cloudflare R2 link for a
+/// lesson (backend milestone 75), or no link when R2 is not serving it.
+///
+/// The link plays for anyone until it expires, so it takes no Authorization
+/// header and, like any stream URL, must never be logged.
+class VideoLink {
+  const VideoLink({required this.url, required this.expiresAt});
+
+  final String url;
+  final DateTime expiresAt;
+
+  /// Null when the server sent no link: play the proxy as before.
+  static VideoLink? fromJson(Map<String, dynamic> j, {DateTime? now}) {
+    final url = (j['url'] ?? '').toString().trim();
+    final u = Uri.tryParse(url);
+    if (u == null || !u.hasScheme || !u.hasAuthority) return null;
+    final secs = j['expires_in'] is num ? (j['expires_in'] as num).toInt() : 0;
+    if (secs <= 0) return null;
+    return VideoLink(
+      url: url,
+      expiresAt: (now ?? DateTime.now()).add(Duration(seconds: secs)),
+    );
+  }
+}
+
 class ResumeState extends Equatable {
   const ResumeState({
     required this.resumeFromSeconds,
@@ -1273,252 +1298,6 @@ class StudentDashboard extends Equatable {
         quizCount,
         assignmentCount,
         contentCount,
-      ];
-}
-
-// ───────────────────────── Cloudflare Stream videos ─────────────────────────
-
-/// A single Cloudflare Stream video (one clip / "part" inside a lesson group).
-/// Returned by `GET /api/student/classes/<class_id>/videos`.
-class VideoItem extends Equatable {
-  const VideoItem({
-    required this.id,
-    required this.title,
-    required this.streamUid,
-    this.orderIndex = 0,
-    this.durationSeconds = 0,
-    this.thumbnailUrl,
-    this.isVisible = true,
-    this.watchedSeconds = 0,
-    this.completed = false,
-  });
-
-  /// Backend Mongo id (used for /playback and /progress calls).
-  final String id;
-  final String title;
-
-  /// 32-char Cloudflare Stream UID. Never expose this to a player directly —
-  /// always go through the signed [PlaybackTicket].
-  final String streamUid;
-  final int orderIndex;
-  final int durationSeconds;
-  final String? thumbnailUrl;
-  final bool isVisible;
-  final int watchedSeconds;
-  final bool completed;
-
-  Duration get duration => Duration(seconds: durationSeconds);
-
-  double get progress {
-    if (durationSeconds <= 0) return 0;
-    return (watchedSeconds / durationSeconds).clamp(0, 1).toDouble();
-  }
-
-  factory VideoItem.fromJson(Map<String, dynamic> j) => VideoItem(
-        id: (j['id'] ?? j['_id'] ?? '').toString(),
-        title: (j['title'] ?? '').toString(),
-        streamUid: (j['stream_uid'] ?? j['uid'] ?? '').toString(),
-        orderIndex: _toInt(j['order_index']) ?? 0,
-        durationSeconds: _toInt(j['duration']) ?? 0,
-        thumbnailUrl: j['thumbnail']?.toString(),
-        isVisible: j['is_visible'] != false,
-        watchedSeconds: _toInt(j['watched_seconds']) ?? 0,
-        completed: j['completed'] == true,
-      );
-
-  @override
-  List<Object?> get props => [
-        id,
-        title,
-        streamUid,
-        orderIndex,
-        durationSeconds,
-        thumbnailUrl,
-        isVisible,
-        watchedSeconds,
-        completed,
-      ];
-}
-
-/// A group of [VideoItem]s belonging to the same lesson (same `group_title`).
-class VideoGroup extends Equatable {
-  const VideoGroup({
-    required this.title,
-    required this.videos,
-    this.totalDurationSeconds = 0,
-  });
-
-  final String title;
-  final List<VideoItem> videos;
-  final int totalDurationSeconds;
-
-  int get videoCount => videos.length;
-
-  Duration get totalDuration => Duration(seconds: totalDurationSeconds);
-
-  /// Display-only: returns [v.title] with the leading "<group title> — "
-  /// (or " - ") prefix stripped, so the carousel shows just "part_1.mp4"
-  /// rather than the lesson title repeated on every card.
-  String displayTitleFor(VideoItem v) {
-    final t = v.title;
-    final prefixes = ['$title — ', '$title - ', '$title – '];
-    for (final p in prefixes) {
-      if (t.startsWith(p)) return t.substring(p.length);
-    }
-    return t;
-  }
-
-  /// True once every visible video in the group is past the 90% completion
-  /// threshold (matches backend `completed` flag).
-  bool get isComplete => videos.isNotEmpty && videos.every((v) => v.completed);
-
-  factory VideoGroup.fromJson(Map<String, dynamic> j) {
-    final raw = (j['videos'] as List?) ??
-        (j['items'] as List?) ??
-        (j['clips'] as List?) ??
-        const [];
-    final videos = raw
-        .whereType<Map>()
-        .map((m) => VideoItem.fromJson(Map<String, dynamic>.from(m)))
-        .where((v) => v.isVisible && v.streamUid.isNotEmpty)
-        .toList()
-      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
-    return VideoGroup(
-      title: (j['title'] ?? j['group_title'] ?? j['name'] ?? '').toString(),
-      videos: videos,
-      totalDurationSeconds: _toInt(j['total_duration']) ??
-          videos.fold<int>(0, (sum, v) => sum + v.durationSeconds),
-    );
-  }
-
-  @override
-  List<Object?> get props => [title, totalDurationSeconds, videos];
-}
-
-/// Top-level payload from `/api/student/classes/<id>/videos`.
-class ClassVideos extends Equatable {
-  const ClassVideos({
-    required this.classId,
-    required this.classTitle,
-    required this.groups,
-  });
-
-  final String classId;
-  final String classTitle;
-  final List<VideoGroup> groups;
-
-  factory ClassVideos.fromJson(Map<String, dynamic> j) {
-    final cls = j['class'] is Map
-        ? Map<String, dynamic>.from(j['class'] as Map)
-        : const <String, dynamic>{};
-    final rawGroups = (j['groups'] as List?) ??
-        (j['video_groups'] as List?) ??
-        (j['lessons'] as List?) ??
-        const [];
-    var groups = rawGroups
-        .whereType<Map>()
-        .map((m) => VideoGroup.fromJson(Map<String, dynamic>.from(m)))
-        .where((g) => g.videos.isNotEmpty)
-        .toList();
-
-    // Fallback shape: flat `videos` list carrying `group_title` per row.
-    if (groups.isEmpty && j['videos'] is List) {
-      final rows = (j['videos'] as List)
-          .whereType<Map>()
-          .map((m) => Map<String, dynamic>.from(m))
-          .toList();
-      final byGroup = <String, List<Map<String, dynamic>>>{};
-      for (final row in rows) {
-        final title = (row['group_title'] ?? row['group'] ?? 'Ungrouped')
-            .toString()
-            .trim();
-        byGroup.putIfAbsent(title, () => <Map<String, dynamic>>[]).add(row);
-      }
-      groups = byGroup.entries
-          .map(
-            (e) => VideoGroup.fromJson({
-              'title': e.key,
-              'videos': e.value,
-            }),
-          )
-          .where((g) => g.videos.isNotEmpty)
-          .toList();
-    }
-
-    return ClassVideos(
-      classId: (cls['id'] ?? cls['_id'] ?? j['class_id'] ?? j['id'] ?? '')
-          .toString(),
-      classTitle:
-          (cls['title'] ?? cls['name'] ?? j['class_title'] ?? '').toString(),
-      groups: groups,
-    );
-  }
-
-  @override
-  List<Object?> get props => [classId, classTitle, groups];
-}
-
-/// Short-lived, user-bound signed playback descriptor returned by
-/// `POST /api/student/videos/<video_id>/playback`.
-class PlaybackTicket extends Equatable {
-  const PlaybackTicket({
-    required this.streamUid,
-    required this.hlsUrl,
-    required this.dashUrl,
-    required this.iframeUrl,
-    required this.expiresAt,
-    this.posterUrl,
-    this.fairplay = false,
-    this.widevine = false,
-  });
-
-  final String streamUid;
-  final String hlsUrl;
-  final String dashUrl;
-  final String iframeUrl;
-  final String? posterUrl;
-  final DateTime expiresAt;
-
-  /// Per-platform DRM availability flags from the backend. The spec requires
-  /// playback to be refused if the flag for the current platform is false.
-  final bool fairplay;
-  final bool widevine;
-
-  /// Returns true if the ticket is still valid for at least [bufferSeconds]
-  /// (default 30s). Used to decide whether to mint a fresh URL on resume.
-  bool isFresh({int bufferSeconds = 30}) {
-    return DateTime.now()
-        .add(Duration(seconds: bufferSeconds))
-        .isBefore(expiresAt);
-  }
-
-  factory PlaybackTicket.fromJson(Map<String, dynamic> j) {
-    final drm = j['drm'] is Map
-        ? Map<String, dynamic>.from(j['drm'] as Map)
-        : const <String, dynamic>{};
-    return PlaybackTicket(
-      streamUid: (j['stream_uid'] ?? j['uid'] ?? '').toString(),
-      hlsUrl: (j['hls_url'] ?? '').toString(),
-      dashUrl: (j['dash_url'] ?? '').toString(),
-      iframeUrl: (j['iframe_url'] ?? '').toString(),
-      posterUrl: (j['poster'] ?? j['thumbnail'])?.toString(),
-      expiresAt: _toDate(j['expires_at']) ??
-          DateTime.now().add(const Duration(minutes: 1)),
-      fairplay: drm['fairplay'] == true,
-      widevine: drm['widevine'] == true,
-    );
-  }
-
-  @override
-  List<Object?> get props => [
-        streamUid,
-        hlsUrl,
-        dashUrl,
-        iframeUrl,
-        posterUrl,
-        expiresAt,
-        fairplay,
-        widevine,
       ];
 }
 
