@@ -13,6 +13,9 @@ import '../content_player/content_player_screen.dart';
 import '../dashboard/dashboard_screen.dart' show WorkRow;
 import '../providers.dart';
 import '../videos/content_library.dart';
+import '../attendance/checkin_banner.dart';
+import '../library/library_links.dart';
+import '../library/library_repository.dart';
 
 enum _Part { videos, homework, exams }
 
@@ -44,7 +47,9 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
       ..invalidate(contentsProvider)
       ..invalidate(studentClassesProvider)
       ..invalidate(contentSectionsProvider)
-      ..invalidate(assignmentsProvider(null));
+      ..invalidate(assignmentsProvider(null))
+      ..invalidate(sessionPdfsProvider)
+      ..invalidate(pastPaperVideosProvider);
     await ref
         .read(contentSectionsProvider.future)
         .catchError((_) => <ContentSection>[]);
@@ -58,7 +63,8 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
     final work = ref.watch(assignmentsProvider(null));
     final mine = (work.valueOrNull ?? const <Assignment>[])
         .where(
-          (a) => a.subjectId == _id || (name.isNotEmpty && a.subjectName == name),
+          (a) =>
+              a.subjectId == _id || (name.isNotEmpty && a.subjectName == name),
         )
         .toList();
     final homework = mine.where((a) => !isExam(a)).toList();
@@ -82,15 +88,16 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
             subtitle: course?.teacherName ?? 'Mr. Loay Motawie',
             stat: stat,
           ),
+          CheckinBanner(classId: _id),
           SegmentedButton<_Part>(
             showSelectedIcon: false,
-            segments: [
-              const ButtonSegment(value: _Part.videos, label: Text('Videos')),
-              const ButtonSegment(
+            segments: const [
+              ButtonSegment(value: _Part.videos, label: Text('Videos')),
+              ButtonSegment(
                 value: _Part.homework,
                 label: Text('Homework'),
               ),
-              const ButtonSegment(value: _Part.exams, label: Text('Exams')),
+              ButtonSegment(value: _Part.exams, label: Text('Exams')),
             ],
             selected: {_part},
             onSelectionChanged: (s) => setState(() => _part = s.first),
@@ -108,6 +115,7 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
                 empty: 'No exams yet',
               ),
           },
+          LibraryLinks(classId: _id),
         ],
       ),
     );

@@ -3,16 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/logging/app_logger.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../notifications/notifications_controller.dart';
-import '../parent/student_detail/providers/assignments_provider.dart'
-    as parent_assignments;
-import '../parent/student_detail/providers/attendance_provider.dart'
-    as parent_attendance;
-import '../parent/student_detail/providers/notifications_provider.dart'
-    as parent_notifications;
-import '../parent/student_detail/providers/progress_provider.dart'
-    as parent_progress;
-import '../parent/student_detail/providers/quizzes_provider.dart'
-    as parent_quizzes;
+import '../parent/portal/repository.dart';
 import '../providers.dart';
 
 /// Centralized cache invalidation for cross-feature consistency.
@@ -70,39 +61,18 @@ class AppDataSync {
   }
 
   void _refreshParentData({Map<String, dynamic>? payload}) {
-    final auth = _ref.read(authControllerProvider);
-    final linked = auth.user?.linkedStudents ?? const [];
-    if (linked.isEmpty) return;
+    // Children now come from the website's parent `me`, not only the
+    // sign-in's linked list, so a parent with none listed still refreshes.
+    if (_ref.read(authControllerProvider).user?.role != 'parent') return;
 
-    final targetStudentId = _extractStudentId(payload);
-    for (final s in linked) {
-      if (targetStudentId != null &&
-          targetStudentId.isNotEmpty &&
-          s.id != targetStudentId) {
-        continue;
-      }
-      _ref.invalidate(parent_assignments.assignmentsProvider(s.id));
-      _ref.invalidate(parent_quizzes.quizzesProvider(s.id));
-      _ref.invalidate(parent_progress.progressProvider(s.id));
-      _ref.invalidate(parent_attendance.attendanceProvider(s.id));
-      _ref.invalidate(parent_notifications.notificationsProvider(s.id));
-    }
-  }
-
-  String? _extractStudentId(Map<String, dynamic>? payload) {
-    if (payload == null) return null;
-    for (final key in const [
-      'student_id',
-      'studentId',
-      'child_id',
-      'childId',
-      'user_id',
-      'userId',
-    ]) {
-      final value = payload[key]?.toString();
-      if (value != null && value.trim().isNotEmpty) return value.trim();
-    }
-    return null;
+    // The parent pages come from the website's parent portal; each provider
+    // is keyed by child and course, and invalidating the family refreshes
+    // whichever the parent has open.
+    _ref
+      ..invalidate(parentSummaryProvider)
+      ..invalidate(parentWorkProvider)
+      ..invalidate(parentAttendanceProvider)
+      ..invalidate(parentNoticesProvider);
   }
 
   String? _extractItemId(Map<String, dynamic>? payload) {

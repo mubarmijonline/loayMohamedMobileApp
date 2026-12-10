@@ -43,6 +43,10 @@ class ErrorMapper {
         final spaced = err.contains(' ');
         code = spaced ? null : err;
         message = data['message']?.toString() ?? err;
+        // A form error names its field (`{error, field}`), so the form can
+        // mark the right box.
+        final field = data['field'];
+        if (field != null) details = {'field': field.toString()};
       } else {
         message = data['message']?.toString();
       }

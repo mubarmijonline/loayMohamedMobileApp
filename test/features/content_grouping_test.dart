@@ -87,7 +87,7 @@ void main() {
 
     test('a null group_title still lands somewhere', () {
       final sections = ContentSection.group([
-        ContentItem.fromJson({
+        ContentItem.fromJson(const {
           '_id': 'x',
           'title': 'No group',
           'class_id': 'c1',
@@ -122,7 +122,7 @@ void main() {
       final sections = ContentSection.group(
         [item('1', classId: 'c1', group: 'A')],
         classes: [
-          StudentClass.fromJson({
+          StudentClass.fromJson(const {
             '_id': 'c1',
             'name': 'Mobile Trial — AS Edexcel',
             'video_total': 10,
@@ -169,7 +169,7 @@ void main() {
     });
 
     test('thumbnail_url is carried through for the authenticated fetch', () {
-      final c = ContentItem.fromJson({
+      final c = ContentItem.fromJson(const {
         '_id': 'abc',
         'title': 't',
         'thumbnail_url': '/api/v1/student/content/abc/thumbnail',

@@ -1,0 +1,90 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/design/layout.dart';
+import '../../core/design/surfaces.dart';
+import '../../core/design/tokens.dart';
+import 'library_repository.dart';
+
+/// "Your library": handouts and past paper videos, each opening its page.
+/// Shown only when there is something in it, as the website shows these
+/// only when a student has any. [classId] limits it to one course.
+class LibraryLinks extends ConsumerWidget {
+  const LibraryLinks({super.key, this.classId});
+
+  final String? classId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tokens;
+    bool mine(String? id) => classId == null || id == classId;
+    final pdfs = (ref.watch(sessionPdfsProvider).valueOrNull ?? const [])
+        .where((p) => mine(p.classId))
+        .length;
+    final videos = (ref.watch(pastPaperVideosProvider).valueOrNull ?? const [])
+        .where((v) => mine(v.item.classId))
+        .toList();
+    if (pdfs == 0 && videos.isEmpty) return const SizedBox.shrink();
+    final watched = videos.where((v) => v.isWatched).length;
+    final query = classId == null ? '' : '?class=$classId';
+
+    Widget link({
+      required IconData icon,
+      required Tone tone,
+      required String title,
+      required String detail,
+      required String route,
+    }) =>
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => Navigator.of(context).pushNamed('$route$query'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                ToneIcon(icon: icon, tone: tone, size: 44),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      MutedText(detail),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: t.textSecondary),
+              ],
+            ),
+          ),
+        );
+
+    return SectionCard(
+      title: 'Your library',
+      child: Column(
+        children: [
+          if (pdfs > 0)
+            link(
+              icon: Icons.picture_as_pdf_outlined,
+              tone: t.danger,
+              title: 'Session PDFs',
+              detail: '$pdfs ${pdfs == 1 ? 'handout' : 'handouts'}',
+              route: '/pdfs',
+            ),
+          if (pdfs > 0 && videos.isNotEmpty) Divider(color: t.border),
+          if (videos.isNotEmpty)
+            link(
+              icon: Icons.history_edu_rounded,
+              tone: t.warning,
+              title: 'Past paper videos',
+              detail: '$watched of ${videos.length} watched',
+              route: '/past-papers',
+            ),
+        ],
+      ),
+    );
+  }
+}

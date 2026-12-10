@@ -50,8 +50,11 @@ void main() {
     test('surfaces step upward from the background', () {
       final p = AppPalette.dark;
       double lum(Color c) => c.computeLuminance();
-      expect(lum(p.background), lessThan(lum(p.surface)),
-          reason: 'a card must read above the scaffold without a border');
+      expect(
+        lum(p.background),
+        lessThan(lum(p.surface)),
+        reason: 'a card must read above the scaffold without a border',
+      );
       expect(lum(p.surface), lessThan(lum(p.surfaceAlt)));
       expect(lum(p.surfaceAlt), lessThan(lum(p.surfaceTinted)));
       expect(lum(p.background), lessThan(0.05));
@@ -81,8 +84,11 @@ void main() {
     test('semantic fills are dark, not the near-white light pastels', () {
       final p = AppPalette.dark;
       for (final c in [p.successBg, p.warningBg, p.dangerBg, p.infoBg]) {
-        expect(c.computeLuminance(), lessThan(0.05),
-            reason: 'a pastel would blaze on a dark card');
+        expect(
+          c.computeLuminance(),
+          lessThan(0.05),
+          reason: 'a pastel would blaze on a dark card',
+        );
       }
     });
   });

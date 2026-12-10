@@ -23,10 +23,12 @@ void main() {
     expect(ErrorMapper.fromDio(_err(404)), isA<NotFoundFailure>());
   });
   test('422 maps to ValidationFailure with envelope message', () {
-    final f = ErrorMapper.fromDio(_err(422, {
-      'success': false,
-      'error': {'code': 'invalid_email', 'message': 'Email is invalid'},
-    }));
+    final f = ErrorMapper.fromDio(
+      _err(422, {
+        'success': false,
+        'error': {'code': 'invalid_email', 'message': 'Email is invalid'},
+      }),
+    );
     expect(f, isA<ValidationFailure>());
     expect(f.message, 'Email is invalid');
     expect(f.code, 'invalid_email');
@@ -36,12 +38,18 @@ void main() {
   });
   test('Connection error -> NetworkFailure', () {
     final req = RequestOptions(path: '/x');
-    final e = DioException(requestOptions: req, type: DioExceptionType.connectionError);
+    final e = DioException(
+      requestOptions: req,
+      type: DioExceptionType.connectionError,
+    );
     expect(ErrorMapper.fromDio(e), isA<NetworkFailure>());
   });
   test('Timeout -> TimeoutFailure', () {
     final req = RequestOptions(path: '/x');
-    final e = DioException(requestOptions: req, type: DioExceptionType.receiveTimeout);
+    final e = DioException(
+      requestOptions: req,
+      type: DioExceptionType.receiveTimeout,
+    );
     expect(ErrorMapper.fromDio(e), isA<TimeoutFailure>());
   });
 }

@@ -478,10 +478,10 @@ class ScoreRing extends StatelessWidget {
           Text(
             '${percent.round()}%',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: size * 0.26,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              fontWeight: FontWeight.w700,
+              fontSize: size * 0.26,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ],
       ),
@@ -491,7 +491,12 @@ class ScoreRing extends StatelessWidget {
 
 /// A round icon badge in a tone, as on the website's stat tiles.
 class ToneIcon extends StatelessWidget {
-  const ToneIcon({super.key, required this.icon, required this.tone, this.size = 32});
+  const ToneIcon({
+    super.key,
+    required this.icon,
+    required this.tone,
+    this.size = 32,
+  });
 
   final IconData icon;
   final Tone tone;

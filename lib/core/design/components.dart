@@ -303,7 +303,11 @@ class StatusBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: context.tokens.isDark ? color.withValues(alpha: 1) : color),
+            Icon(
+              icon,
+              size: 13,
+              color: context.tokens.isDark ? color.withValues(alpha: 1) : color,
+            ),
             const SizedBox(width: 4),
           ],
           Text(
@@ -350,7 +354,8 @@ class ProgressBar extends StatelessWidget {
         value: value.clamp(0, 1).toDouble(),
         minHeight: 6,
         backgroundColor: context.tokens.surface2,
-        valueColor: AlwaysStoppedAnimation<Color>(color ?? context.tokens.primary),
+        valueColor:
+            AlwaysStoppedAnimation<Color>(color ?? context.tokens.primary),
       ),
     );
   }

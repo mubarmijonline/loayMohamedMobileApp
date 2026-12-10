@@ -56,7 +56,10 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
   }
 
   void _seedPhone(
-      TextEditingController c, void Function(Country) setCC, String? raw) {
+    TextEditingController c,
+    void Function(Country) setCC,
+    String? raw,
+  ) {
     final v = raw ?? '';
     if (v.startsWith('+')) {
       final found = kCountries.firstWhere(
@@ -173,7 +176,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                               : ((AppEnv.I.resolveMediaUrl(_avatarUrl) ?? '')
                                       .isNotEmpty
                                   ? NetworkImage(
-                                      AppEnv.I.resolveMediaUrl(_avatarUrl)!)
+                                      AppEnv.I.resolveMediaUrl(_avatarUrl)!,
+                                    )
                                   : null) as ImageProvider<Object>?,
                           child: ((AppEnv.I.resolveMediaUrl(_avatarUrl) ?? '')
                                       .isEmpty &&
@@ -306,14 +310,18 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                         DropdownButtonFormField<int>(
                           // Same size as the text fields around it.
                           style: Theme.of(context).textTheme.bodyLarge,
-                          value: _grade,
+                          initialValue: _grade,
                           decoration: const InputDecoration(
                             labelText: 'Grade',
                             prefixIcon: Icon(Icons.class_rounded),
                           ),
                           items: const [9, 10, 11, 12]
-                              .map((g) => DropdownMenuItem<int>(
-                                  value: g, child: Text('Grade $g')))
+                              .map(
+                                (g) => DropdownMenuItem<int>(
+                                  value: g,
+                                  child: Text('Grade $g'),
+                                ),
+                              )
                               .toList(),
                           onChanged: (v) {
                             if (v != null) setState(() => _grade = v);
@@ -330,7 +338,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                                     width: 22,
                                     height: 22,
                                     child: CircularProgressIndicator(
-                                        strokeWidth: 2.3),
+                                      strokeWidth: 2.3,
+                                    ),
                                   )
                                 : const Text('Save Profile'),
                           ),

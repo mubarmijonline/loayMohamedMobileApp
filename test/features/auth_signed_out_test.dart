@@ -18,7 +18,8 @@ class _EmptyTokenStore implements SecureTokenStore {
 }
 
 void main() {
-  test('a request refused after signing out does not report an expired '
+  test(
+      'a request refused after signing out does not report an expired '
       'session', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -33,16 +34,21 @@ void main() {
 
     final auth = container.read(authControllerProvider.notifier);
     await auth.bootstrap(); // no tokens: signed out, no message
-    expect(container.read(authControllerProvider).status,
-        AuthStatus.unauthenticated);
+    expect(
+      container.read(authControllerProvider).status,
+      AuthStatus.unauthenticated,
+    );
 
     // What the interceptor does when a straggling request comes back 401.
     await auth.forceLogout(reason: 'token_expired');
 
     final state = container.read(authControllerProvider);
     expect(state.status, AuthStatus.unauthenticated);
-    expect(state.error, isNull,
-        reason: 'it used to say "Session expired. Please sign in again."');
+    expect(
+      state.error,
+      isNull,
+      reason: 'it used to say "Session expired. Please sign in again."',
+    );
     expect(tokens.clears, 1);
   });
 }

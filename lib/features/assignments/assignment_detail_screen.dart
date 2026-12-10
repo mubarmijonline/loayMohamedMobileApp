@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -19,10 +20,20 @@ import '../_shared/status.dart';
 import '../providers.dart';
 import '../student_repository.dart';
 import '../sync/app_data_sync.dart';
+import 'assignment_web.dart';
+import 'comments_card.dart';
+import 'self_mark_card.dart';
 
 /// One piece of homework or one exam, as the website's assignment page: a
 /// hero with the title, course and due date; where it stands; the mark with
-/// its breakdown once released; the marked paper; and the hand-in area.
+/// its grade and breakdown once released; the marked paper; pages done;
+/// marking in progress; marking your own paper; the team's comments; and the
+/// hand-in, a megabyte at a time with a progress bar.
+///
+/// Two answers make the page: the app API's detail (attachment and marked
+/// paper downloads, the submission) and the website's (comments, grade
+/// letter, self-marking, marking progress, what was handed in). Without the
+/// second the page is as it was.
 class AssignmentDetailScreen extends ConsumerStatefulWidget {
   const AssignmentDetailScreen({super.key, required this.id});
   final String id;
@@ -34,10 +45,18 @@ class AssignmentDetailScreen extends ConsumerStatefulWidget {
 class _AssignmentDetailScreenState
     extends ConsumerState<AssignmentDetailScreen> {
   final _text = TextEditingController();
-  PlatformFile? _file;
+  final List<PlatformFile> _files = [];
   bool _submitting = false;
+  UploadProgress? _progress;
+  bool _handInAgain = false;
 
-  static const _maxFileMb = 25;
+  /// Handing in again adds after what was handed in by default, as on the
+  /// website; the student can choose to replace it instead.
+  bool _add = true;
+  bool _removing = false;
+
+  /// What the server takes in one hand-in (website MAX_FILE_MB).
+  static const _maxTotalMb = 100;
 
   @override
   void dispose() {
@@ -45,53 +64,140 @@ class _AssignmentDetailScreenState
     super.dispose();
   }
 
-  Future<void> _pickFile() async {
+  int get _totalBytes => _files.fold(0, (n, f) => n + f.size);
+
+  Future<void> _pickFiles() async {
     final result = await FilePicker.platform.pickFiles(
       withData: true,
       type: FileType.any,
-      allowMultiple: false,
+      allowMultiple: true,
     );
     if (result == null || result.files.isEmpty) return;
-    final f = result.files.first;
-    if (f.size > _maxFileMb * 1024 * 1024) {
-      _toast('File is larger than ${_maxFileMb}MB.');
-      return;
-    }
-    setState(() => _file = f);
+    setState(() {
+      for (final f in result.files) {
+        if (!_files.any((x) => x.name == f.name && x.size == f.size)) {
+          _files.add(f);
+        }
+      }
+    });
   }
 
+  void _refreshAll() {
+    ref
+      ..invalidate(assignmentProvider(widget.id))
+      ..invalidate(assignmentExtrasProvider(widget.id))
+      ..invalidate(assignmentsProvider(null));
+  }
+
+  Future<List<PickedFile>> _read() async => [
+        for (final f in _files)
+          PickedFile(
+            name: f.name,
+            bytes: f.bytes ?? await File(f.path!).readAsBytes(),
+            mime: _mimeFor(f.extension),
+          ),
+      ];
+
   Future<void> _submit(Assignment a) async {
-    if (_text.text.trim().isEmpty && _file == null) {
+    final text = _text.text.trim();
+    if (text.isEmpty && _files.isEmpty) {
       _toast('Add text or attach a file before submitting.');
       return;
     }
-    setState(() => _submitting = true);
+    if (_totalBytes >= _maxTotalMb * 1024 * 1024) {
+      _toast('Together these are over $_maxTotalMb MB. Take some out.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _progress = null;
+    });
     try {
-      MultipartFile? mp;
-      if (_file != null) {
-        mp = _file!.bytes != null
-            ? MultipartFile.fromBytes(_file!.bytes!, filename: _file!.name)
-            : await MultipartFile.fromFile(_file!.path!, filename: _file!.name);
-      }
-      await ref.read(studentRepositoryProvider).submitAssignment(
-            id: widget.id,
-            textContent: _text.text.trim().isEmpty ? null : _text.text.trim(),
-            // The route accepts several files under `attachments[]`; the
-            // picker is single-select today, so this is a one-item list.
-            attachments: mp == null ? const <MultipartFile>[] : [mp],
+      if (_files.isEmpty) {
+        // Text only: the pieces route needs a file.
+        await ref
+            .read(studentRepositoryProvider)
+            .submitAssignment(id: widget.id, textContent: text);
+      } else {
+        final picked = await _read();
+        try {
+          await ref.read(assignmentWebProvider).uploader(widget.id).send(
+            picked,
+            answerText: text,
+            add: _add && a.submission != null,
+            onProgress: (p) {
+              if (mounted) setState(() => _progress = p);
+            },
           );
+        } on NotFoundFailure {
+          // A server without the pieces routes: one request, as before.
+          await ref.read(studentRepositoryProvider).submitAssignment(
+            id: widget.id,
+            textContent: text.isEmpty ? null : text,
+            attachments: [
+              for (final f in picked)
+                MultipartFile.fromBytes(f.bytes, filename: f.name),
+            ],
+          );
+        }
+      }
       if (!mounted) return;
       ref
           .read(appDataSyncProvider)
           .onAssignmentSubmitted(assignmentId: widget.id);
+      _refreshAll();
       _text.clear();
-      setState(() => _file = null);
-      _toast('Submission sent.', success: true);
+      setState(() {
+        _files.clear();
+        _handInAgain = false;
+      });
+      _toast('Handed in.', success: true);
     } catch (e) {
       if (!mounted) return;
-      _toast(e is AppFailure ? e.message : e.toString());
+      _toast(e is AppFailure ? e.message : 'Your work could not be sent.');
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _progress = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _removeHandedIn(int index, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Remove this file?'),
+        content: Text(
+          'Remove "$name" from what you handed in? Your other files stay '
+          'handed in.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _removing = true);
+    try {
+      await ref.read(assignmentWebProvider).removeHandedIn(widget.id, index);
+      if (!mounted) return;
+      _refreshAll();
+      _toast('"$name" removed. The rest is still handed in.', success: true);
+    } catch (e) {
+      if (!mounted) return;
+      _toast(e is AppFailure ? e.message : 'Could not remove that file.');
+    } finally {
+      if (mounted) setState(() => _removing = false);
     }
   }
 
@@ -112,6 +218,7 @@ class _AssignmentDetailScreenState
   @override
   Widget build(BuildContext context) {
     final assignmentAsync = ref.watch(assignmentProvider(widget.id));
+    final extras = ref.watch(assignmentExtrasProvider(widget.id)).valueOrNull;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -137,27 +244,31 @@ class _AssignmentDetailScreenState
             ),
           ],
         ),
-        data: _buildBody,
+        data: (a) =>
+            _buildBody(extras == null ? a : a.withExtras(extras), extras),
       ),
     );
   }
 
-  Widget _buildBody(Assignment a) {
+  Widget _buildBody(Assignment a, AssignmentExtras? x) {
     final t = context.tokens;
     final exam = isExam(a);
-    // `late` is not a submission_status — it only ever appears in
-    // `submission_states` alongside `submitted` (API_BRIEF §7).
     final hasSubmission = a.isSubmitted;
-    // The backend accepts resubmission right up until the work is graded.
-    final readOnly = hasSubmission || !a.canResubmit;
     final status = WorkStatus.of(context, a);
     final marking = a.submission?.marking;
     final released = a.submission?.released ?? false;
     final annotated = a.submission?.annotatedUrl?.isNotEmpty == true;
+    final guest = a.guestOf;
+    final progress = x?.markingProgress ?? 'none';
+    final uploadClosed = guest?.canUpload == false;
+    final graded = a.status == 'graded';
+    final handedIn = x?.handedIn ?? const <HandedInPart>[];
+    final showForm =
+        !graded && !uploadClosed && (!hasSubmission || _handInAgain);
 
     return PageScroll(
       onRefresh: () async {
-        ref.invalidate(assignmentProvider(widget.id));
+        _refreshAll();
         await ref
             .read(assignmentProvider(widget.id).future)
             .catchError((_) => a);
@@ -165,7 +276,9 @@ class _AssignmentDetailScreenState
       children: [
         BrandHero(
           title: a.title.isNotEmpty ? a.title : (exam ? 'Exam' : 'Homework'),
-          subtitle: a.subjectName?.isNotEmpty == true ? a.subjectName : null,
+          subtitle: guest != null
+              ? 'Sat with ${guest.className}'
+              : (a.subjectName?.isNotEmpty == true ? a.subjectName : null),
           stat: dueLine(a),
           portrait: false,
         ),
@@ -188,6 +301,12 @@ class _AssignmentDetailScreenState
                   ),
                   ToneChip(label: status.label, tone: status.tone),
                   if (a.isLate) ToneChip(label: 'Late', tone: t.warning),
+                  if (guest != null)
+                    ToneChip(
+                      label: 'Guest exam',
+                      icon: Icons.groups_outlined,
+                      tone: t.info,
+                    ),
                   if (a.maxScore != null)
                     ToneChip(
                       label: 'Out of ${_num(a.maxScore!)}',
@@ -218,11 +337,25 @@ class _AssignmentDetailScreenState
           ),
         ),
 
-        // ── Mark (graded + released) ─────────────────────────────────────
-        // When `submission.released == false` the grade and feedback are
-        // ABSENT from the payload — not zero. Show the awaiting-release state
-        // and no number (API_BRIEF §7).
-        if (a.awaitingRelease)
+        // ── Mark ─────────────────────────────────────────────────────────
+        // Not released: no number, ever. The website says whether marking is
+        // running now or done and being checked.
+        if (!released && hasSubmission && progress == 'working')
+          const _Notice(
+            icon: Icons.autorenew_rounded,
+            title: 'Being marked',
+            message: 'Your paper is being marked now. This page updates when '
+                'it is done.',
+          )
+        else if (!released && hasSubmission && progress == 'awaiting_release')
+          const _Notice(
+            icon: Icons.task_alt_rounded,
+            title: 'Marked',
+            message: 'Your paper has been marked. Your copy appears here once '
+                'your teacher has finished checking it.',
+            positive: true,
+          )
+        else if (a.awaitingRelease)
           const _Notice(
             icon: Icons.hourglass_top_rounded,
             title: 'Being marked',
@@ -233,6 +366,7 @@ class _AssignmentDetailScreenState
           _ScoreCard(
             score: a.visibleGrade,
             maxScore: marking?.totalMax ?? a.maxScore,
+            gradeLetter: a.gradeLetter,
             feedback: a.submission?.feedback,
           ),
 
@@ -250,35 +384,83 @@ class _AssignmentDetailScreenState
             ),
           ),
 
-        // ── Handed in, waiting ───────────────────────────────────────────
-        if (hasSubmission && a.status != 'graded')
-          const _Notice(
-            icon: Icons.check_circle_outline_rounded,
-            title: 'Submission received',
-            message: 'Awaiting marking.',
-            positive: true,
+        // ── Pages done (homework nobody marks) ───────────────────────────
+        if (a.completion != null && marking == null)
+          _CompletionCard(completion: a.completion!),
+
+        // ── Mark my paper ────────────────────────────────────────────────
+        if (x?.selfMark?.allowed == true)
+          SelfMarkCard(
+            assignmentId: a.id,
+            state: x!.selfMark!,
+            onMarked: _refreshAll,
           ),
 
-        // ── Hand in ──────────────────────────────────────────────────────
-        // Hidden once any submission exists — the card above already says
-        // where it stands.
-        if (!hasSubmission)
+        // ── Comments ─────────────────────────────────────────────────────
+        if (x != null && x.comments.isNotEmpty)
+          CommentsCard(
+            assignmentId: a.id,
+            comments: x.comments,
+            onChange: (_) =>
+                ref.invalidate(assignmentExtrasProvider(widget.id)),
+          ),
+
+        // ── Handed in ────────────────────────────────────────────────────
+        if (hasSubmission)
+          _HandedInCard(
+            parts: handedIn,
+            fallbackName: a.submission?.fileName,
+            submittedAt: a.submission?.submittedAt,
+            canRemove: !released && !graded && !_submitting && !_removing,
+            onRemove: _removeHandedIn,
+            onHandInAgain: graded || uploadClosed || _handInAgain
+                ? null
+                : () => setState(() => _handInAgain = true),
+          ),
+
+        if (uploadClosed)
+          _Notice(
+            icon: Icons.lock_outline_rounded,
+            title: 'Uploading is closed',
+            message: 'You sat this exam with ${guest!.className}.',
+          )
+        else if (showForm)
           SectionCard(
-            title: readOnly ? 'Submission' : 'Hand in',
-            child: readOnly
-                ? const EmptyState(
-                    title: 'Submissions closed',
-                    message: 'You can no longer submit this item.',
-                    icon: Icons.lock_outline_rounded,
+            title: hasSubmission ? 'Hand in again' : 'Hand in',
+            trailing: hasSubmission
+                ? TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => setState(() {
+                              _handInAgain = false;
+                              _files.clear();
+                            }),
+                    child: const Text('Cancel'),
                   )
-                : _SubmissionForm(
-                    controller: _text,
-                    file: _file,
-                    onPick: _pickFile,
-                    onClearFile: () => setState(() => _file = null),
-                    onSubmit: _submitting ? null : () => _submit(a),
-                    submitting: _submitting,
-                  ),
+                : null,
+            child: _SubmissionForm(
+              controller: _text,
+              files: _files,
+              totalBytes: _totalBytes,
+              maxTotalMb: _maxTotalMb,
+              replacing: hasSubmission,
+              adding: _add,
+              onMode: (v) => setState(() => _add = v),
+              onPick: _pickFiles,
+              onRemoveFile: (f) => setState(() => _files.remove(f)),
+              onSubmit: _submitting ? null : () => _submit(a),
+              submitting: _submitting,
+              progress: _progress,
+            ),
+          )
+        else if (!hasSubmission)
+          const SectionCard(
+            title: 'Submission',
+            child: EmptyState(
+              title: 'Submissions closed',
+              message: 'You can no longer submit this item.',
+              icon: Icons.lock_outline_rounded,
+            ),
           ),
       ],
     );
@@ -331,6 +513,28 @@ class _AssignmentDetailScreenState
           ],
         ),
     ];
+  }
+}
+
+String? _mimeFor(String? ext) {
+  switch ((ext ?? '').toLowerCase()) {
+    case 'pdf':
+      return 'application/pdf';
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'webp':
+      return 'image/webp';
+    case 'heic':
+      return 'image/heic';
+    case 'doc':
+      return 'application/msword';
+    case 'docx':
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    default:
+      return null;
   }
 }
 
@@ -437,9 +641,17 @@ class _ListCard extends StatelessWidget {
 }
 
 class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({this.score, this.maxScore, this.feedback});
+  const _ScoreCard({
+    this.score,
+    this.maxScore,
+    this.gradeLetter,
+    this.feedback,
+  });
   final num? score;
   final num? maxScore;
+
+  /// A* to U, or 9 to 3: on exams with a released mark.
+  final String? gradeLetter;
   final String? feedback;
 
   @override
@@ -457,7 +669,11 @@ class _ScoreCard extends StatelessWidget {
             children: [
               if (pct != null)
                 ScoreRing(
-                    percent: pct, size: 84, stroke: 7, color: t.success.fg,)
+                  percent: pct,
+                  size: 84,
+                  stroke: 7,
+                  color: t.success.fg,
+                )
               else
                 ToneIcon(
                   icon: Icons.emoji_events_rounded,
@@ -478,6 +694,14 @@ class _ScoreCard extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                    if (gradeLetter != null) ...[
+                      const SizedBox(height: 6),
+                      ToneChip(
+                        label: 'Grade $gradeLetter',
+                        tone: t.success,
+                        outlined: false,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -535,36 +759,182 @@ class _Notice extends StatelessWidget {
   }
 }
 
+// ──────────────────────────── Pages done ────────────────────────────────────
+
+class _CompletionCard extends StatelessWidget {
+  const _CompletionCard({required this.completion});
+  final WorkCompletion completion;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final pct = completion.percent.toDouble();
+    final done = pct >= 100;
+    return SectionCard(
+      title: 'Done',
+      trailing: Text(
+        '${pct.round()}%',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ProgressBar(
+            value: pct / 100,
+            color: done ? t.success.fg : t.primary,
+          ),
+          if (completion.pagesDone != null &&
+              (completion.pagesTotal ?? 0) > 0) ...[
+            const SizedBox(height: 8),
+            MutedText(
+              '${completion.pagesDone} of ${completion.pagesTotal} pages',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ──────────────────────────── Handed in ─────────────────────────────────────
+
+/// What the teacher sees: a chip per file handed in. With more than one,
+/// each can be taken out on its own until the mark is released.
+class _HandedInCard extends StatelessWidget {
+  const _HandedInCard({
+    required this.parts,
+    required this.canRemove,
+    required this.onRemove,
+    this.fallbackName,
+    this.submittedAt,
+    this.onHandInAgain,
+  });
+
+  final List<HandedInPart> parts;
+  final String? fallbackName;
+  final DateTime? submittedAt;
+  final bool canRemove;
+  final void Function(int index, String name) onRemove;
+  final VoidCallback? onHandInAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final names = parts.isNotEmpty
+        ? parts
+        : [
+            if (fallbackName?.isNotEmpty == true)
+              HandedInPart(name: fallbackName!),
+          ];
+    final removable = canRemove && names.length > 1;
+    final when = submittedAt == null
+        ? ''
+        : ' ${DateFormat('d MMM, HH:mm').format(submittedAt!.toLocal())}';
+    return SectionCard(
+      title: 'Handed in',
+      trailing: ToneIcon(
+        icon: Icons.check_rounded,
+        tone: t.success,
+        size: 32,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MutedText(
+            'Handed in$when. This is what your teacher sees.',
+            maxLines: 2,
+          ),
+          if (names.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, part) in names.indexed)
+                  InputChip(
+                    avatar: Icon(
+                      Icons.insert_drive_file_outlined,
+                      size: 18,
+                      color: t.textSecondary,
+                    ),
+                    label: Text(
+                      part.pages == null
+                          ? part.name
+                          : '${part.name} · ${part.pages} '
+                              'page${part.pages == 1 ? '' : 's'}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onDeleted: removable ? () => onRemove(i, part.name) : null,
+                    deleteButtonTooltipMessage:
+                        'Remove from what you handed in',
+                  ),
+              ],
+            ),
+          ],
+          if (onHandInAgain != null) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: onHandInAgain,
+              icon: const Icon(Icons.upload_file_rounded, size: 18),
+              label: const Text('Hand in again'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 // ──────────────────────────── Submission form ───────────────────────────────
 
 class _SubmissionForm extends StatelessWidget {
   const _SubmissionForm({
     required this.controller,
-    required this.file,
+    required this.files,
+    required this.totalBytes,
+    required this.maxTotalMb,
+    required this.replacing,
+    required this.adding,
+    required this.onMode,
     required this.onPick,
-    required this.onClearFile,
+    required this.onRemoveFile,
     required this.onSubmit,
     required this.submitting,
+    this.progress,
   });
   final TextEditingController controller;
-  final PlatformFile? file;
+  final List<PlatformFile> files;
+  final int totalBytes;
+  final int maxTotalMb;
+
+  /// Handing in again, after something was handed in already.
+  final bool replacing;
+
+  /// Add after what was handed in (true) or replace it (false).
+  final bool adding;
+  final ValueChanged<bool> onMode;
   final VoidCallback onPick;
-  final VoidCallback onClearFile;
+  final void Function(PlatformFile) onRemoveFile;
   final VoidCallback? onSubmit;
   final bool submitting;
+  final UploadProgress? progress;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final narrow = MediaQuery.sizeOf(context).width < 360;
+    final over = totalBytes >= maxTotalMb * 1024 * 1024;
     final attach = OutlinedButton.icon(
       onPressed: submitting ? null : onPick,
       icon: const Icon(Icons.attach_file_rounded, size: 18),
-      label: Text(file == null ? 'Attach file' : 'Replace file'),
+      label: Text(files.isEmpty ? 'Add files' : 'Add more'),
       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
     );
     final send = FilledButton.icon(
-      onPressed: onSubmit,
+      onPressed: over ? null : onSubmit,
       icon: submitting
           ? SizedBox(
               width: 16,
@@ -575,14 +945,40 @@ class _SubmissionForm extends StatelessWidget {
               ),
             )
           : const Icon(Icons.send_rounded, size: 18),
-      label: Text(submitting ? 'Sending…' : 'Submit'),
+      label: Text(
+        submitting
+            ? 'Sending…'
+            : (!replacing
+                ? 'Submit'
+                : (adding ? 'Add to submission' : 'Replace submission')),
+      ),
     );
+    final p = progress;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (replacing) ...[
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: true, label: Text('Add to it')),
+              ButtonSegment(value: false, label: Text('Replace it')),
+            ],
+            selected: {adding},
+            onSelectionChanged: submitting ? null : (v) => onMode(v.first),
+          ),
+          const SizedBox(height: 8),
+          MutedText(
+            adding
+                ? 'These pages go after your earlier ones.'
+                : 'Your earlier files are removed and only these are kept.',
+            maxLines: 2,
+          ),
+          const SizedBox(height: 12),
+        ],
         TextField(
           controller: controller,
-          minLines: 5,
+          minLines: 4,
           maxLines: 10,
           inputFormatters: [LengthLimitingTextInputFormatter(5000)],
           textCapitalization: TextCapitalization.sentences,
@@ -591,8 +987,25 @@ class _SubmissionForm extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (file != null) ...[
-          _FileChip(file: file!, onRemove: onClearFile),
+        for (final f in files) ...[
+          _FileChip(
+            file: f,
+            onRemove: submitting ? null : () => onRemoveFile(f),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (files.isNotEmpty) ...[
+          Text(
+            'Total ${_FileChip.humanSize(totalBytes)} of $maxTotalMb MB'
+            '${over ? ' - this will not upload' : ''}',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: over ? t.danger.fg : t.textSecondary,
+                ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (submitting && p != null) ...[
+          _UploadBar(progress: p),
           const SizedBox(height: 12),
         ],
         if (narrow) ...[
@@ -608,11 +1021,65 @@ class _SubmissionForm extends StatelessWidget {
             ],
           ),
         const SizedBox(height: 10),
-        const MutedText(
-          'You can attach a single file up to 25MB (pdf, image, doc).',
-          maxLines: 2,
+        MutedText(
+          'Photos of your pages or PDFs, up to $maxTotalMb MB in all. '
+          'A dropped connection carries on where it stopped.',
+          maxLines: 3,
         ),
       ],
+    );
+  }
+}
+
+/// Bytes the server confirmed, then "Saving" while it checks and saves.
+class _UploadBar extends StatelessWidget {
+  const _UploadBar({required this.progress});
+  final UploadProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final pct = progress.saving ? 100 : (progress.fraction * 99).round();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: t.info.bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: t.info.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  progress.saving
+                      ? 'Saving your submission…'
+                      : 'Uploading ${_FileChip.humanSize(progress.sent)} of '
+                          '${_FileChip.humanSize(progress.total)}',
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelLarge
+                      ?.copyWith(color: t.info.fg),
+                ),
+              ),
+              Text(
+                '$pct%',
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: t.info.fg,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ProgressBar(
+            value: progress.saving ? 1 : progress.fraction,
+            color: t.info.fg,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -620,7 +1087,7 @@ class _SubmissionForm extends StatelessWidget {
 class _FileChip extends StatelessWidget {
   const _FileChip({required this.file, required this.onRemove});
   final PlatformFile file;
-  final VoidCallback onRemove;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -628,13 +1095,13 @@ class _FileChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
       decoration: BoxDecoration(
-        color: t.info.bg,
+        color: t.surface2,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: t.info.line),
+        border: Border.all(color: t.border),
       ),
       child: Row(
         children: [
-          Icon(_iconFor(file.extension), color: t.info.fg, size: 22),
+          Icon(_iconFor(file.extension), color: t.primary, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -646,7 +1113,7 @@ class _FileChip extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
-                MutedText(_humanSize(file.size)),
+                MutedText(humanSize(file.size)),
               ],
             ),
           ),
@@ -654,7 +1121,7 @@ class _FileChip extends StatelessWidget {
             onPressed: onRemove,
             icon: const Icon(Icons.close_rounded, size: 20),
             color: t.textSecondary,
-            tooltip: 'Remove',
+            tooltip: 'Take out',
           ),
         ],
       ),
@@ -668,26 +1135,18 @@ class _FileChip extends StatelessWidget {
       case 'doc':
       case 'docx':
         return Icons.description_rounded;
-      case 'xls':
-      case 'xlsx':
-      case 'csv':
-        return Icons.grid_on_rounded;
       case 'jpg':
       case 'jpeg':
       case 'png':
       case 'webp':
-      case 'gif':
+      case 'heic':
         return Icons.image_rounded;
-      case 'mp4':
-      case 'mov':
-      case 'm4v':
-        return Icons.movie_rounded;
       default:
         return Icons.insert_drive_file_rounded;
     }
   }
 
-  static String _humanSize(int bytes) {
+  static String humanSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';

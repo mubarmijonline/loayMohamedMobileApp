@@ -303,8 +303,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: t.border),
         ),
-        textStyle: text.bodySmall
-            ?.copyWith(color: t.isDark ? t.text : Colors.white),
+        textStyle:
+            text.bodySmall?.copyWith(color: t.isDark ? t.text : Colors.white),
       ),
       tabBarTheme: TabBarThemeData(
         labelColor: t.primary,

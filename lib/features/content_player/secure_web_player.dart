@@ -276,7 +276,8 @@ class _SecureWebPlayerState extends State<SecureWebPlayer>
   // share-disabling params do not make the player's own page look foreign to
   // its allowlist.
   late final _policy = PlayerNavigationPolicy(
-      loadedUrl: SecureWebPlayer.playbackUrl(widget.embed));
+    loadedUrl: SecureWebPlayer.playbackUrl(widget.embed),
+  );
 
   NavigationDecision _onNavigationRequest(NavigationRequest req) {
     final url = Uri.tryParse(req.url);

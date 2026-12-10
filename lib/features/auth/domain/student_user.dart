@@ -85,11 +85,11 @@ class StudentUser extends Equatable {
   /// these, so in practice this now catches legacy accounts created through
   /// the removed social sign-in flows, which only had name + email.
   bool get isProfileComplete {
-    bool _has(String? v) => (v ?? '').trim().isNotEmpty;
-    return _has(phone) &&
-        _has(parentPhone) &&
-        _has(school) &&
-        _has(grade) &&
+    bool has(String? v) => (v ?? '').trim().isNotEmpty;
+    return has(phone) &&
+        has(parentPhone) &&
+        has(school) &&
+        has(grade) &&
         !hasApplePrivateRelayEmail;
   }
 
@@ -119,8 +119,9 @@ class StudentUser extends Equatable {
       // confirmation_required if it was wrong.
       hasPassword: json['has_password'] != false,
       linkedStudents: (json['linked_students'] as List<dynamic>? ?? [])
-          .map((e) =>
-              LinkedStudent.fromJson(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => LinkedStudent.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
           .toList(),
     );
   }

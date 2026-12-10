@@ -30,8 +30,11 @@ const _tabs = [
   _Tab('Home', Icons.home_outlined, Icons.home_rounded),
   _Tab('Courses', Icons.menu_book_outlined, Icons.menu_book_rounded),
   _Tab('Tasks', Icons.assignment_outlined, Icons.assignment_rounded),
-  _Tab('Inbox', Icons.notifications_none_rounded,
-      Icons.notifications_rounded),
+  _Tab(
+    'Inbox',
+    Icons.notifications_none_rounded,
+    Icons.notifications_rounded,
+  ),
   _Tab('Profile', Icons.person_outline_rounded, Icons.person_rounded),
 ];
 
@@ -203,8 +206,7 @@ class _BrandBar extends ConsumerWidget implements PreferredSizeWidget {
                         'IGCSE • CNISE Mathematics',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall
-                            ?.copyWith(color: t.textSecondary),
+                        style: text.bodySmall?.copyWith(color: t.textSecondary),
                       ),
                     ],
                   ),

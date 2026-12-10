@@ -29,7 +29,8 @@ class AppBackButton extends StatelessWidget {
     // Off a dark frame it is a glass disc, as the website's icon buttons.
     final fg = onDark ? Colors.white : t.text;
     final bg = onDark ? Colors.white.withValues(alpha: 0.16) : t.glassSolid;
-    final border = onDark ? Colors.white.withValues(alpha: 0.22) : t.glassBorder;
+    final border =
+        onDark ? Colors.white.withValues(alpha: 0.22) : t.glassBorder;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/design/app_back_button.dart';
 import '../../core/design/app_spacing.dart';
@@ -16,6 +17,7 @@ import '../../core/utils/country_phone_field.dart';
 import '../../core/utils/legal_links.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../auth/domain/student_user.dart';
+import 'web_profile.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -79,12 +81,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final t = context.tokens;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Sign out?'),
         content: const Text('You will need to sign in again to continue.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(_, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
@@ -92,7 +94,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               backgroundColor: t.danger.fg,
               foregroundColor: t.onTone,
             ),
-            onPressed: () => Navigator.pop(_, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Sign out'),
           ),
         ],
@@ -106,6 +108,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
+    // What the website keeps that the app's own profile lacks: the parent's
+    // name, the courses, when they joined, whether a password is set.
+    final web = ref.watch(webProfileProvider).valueOrNull;
     final t = context.tokens;
     final initials = (user?.name.trim().isNotEmpty == true)
         ? user!.name
@@ -125,6 +130,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           initials: initials,
           uploading: _uploading,
           onPickAvatar: _pickAndUploadAvatar,
+          memberSince: web?.memberSince,
+          classes: web?.classes ?? const [],
         ),
         _Section(
           icon: Icons.badge_outlined,
@@ -154,22 +161,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               value: orDash(user?.phone),
               onChange: () => _editPhone(context, ref, user?.phone),
             ),
-            _Field(label: 'Email', value: orDash(user?.email)),
+            _Field(
+              label: 'Email',
+              value: orDash(web?.email ?? user?.email),
+              onChange: () => _changeEmail(
+                context,
+                current: web?.email ?? user?.email ?? '',
+                hasPassword: web?.hasPassword ?? user?.hasPassword ?? true,
+              ),
+            ),
             _Field(
               label: 'Password',
-              value: (user?.hasPassword ?? true) ? 'Set' : 'Not set',
+              value: (web?.hasPassword ?? user?.hasPassword ?? true)
+                  ? 'Set'
+                  : 'Not set yet',
               onChange: () => _changePassword(context, ref),
             ),
           ],
         ),
-        if ((user?.parentPhone ?? '').isNotEmpty)
+        if ((web?.parentPhone ?? user?.parentPhone ?? '').isNotEmpty ||
+            (web?.parentName ?? '').isNotEmpty)
           _Section(
             icon: Icons.family_restroom_rounded,
             title: 'Parent contact',
             note: 'Your reports go to this number. To change it, message '
                 "your teacher's team.",
             children: [
-              _Field(label: "Parent's WhatsApp", value: user!.parentPhone!),
+              _Field(
+                label: "Parent's name",
+                value: (web?.parentName ?? '').isEmpty
+                    ? 'Not given'
+                    : web!.parentName,
+              ),
+              _Field(
+                label: "Parent's WhatsApp",
+                value: orDash(web?.parentPhone ?? user?.parentPhone),
+              ),
             ],
           ),
         Glass(
@@ -246,6 +273,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         leadingWidth: 64,
       ),
       body: body,
+    );
+  }
+
+  /// The website's email change: the new address and the current password,
+  /// with the website's messages under the field they are about.
+  Future<void> _changeEmail(
+    BuildContext context, {
+    required String current,
+    required bool hasPassword,
+  }) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _EmailDialog(current: current, hasPassword: hasPassword),
+    );
+    if (saved != true || !mounted) return;
+    ref.invalidate(webProfileProvider);
+    await ref.read(authControllerProvider.notifier).refreshMe();
+    if (!mounted) return;
+    ScaffoldMessenger.of(this.context).showSnackBar(
+      const SnackBar(content: Text('Email changed')),
     );
   }
 
@@ -786,12 +833,20 @@ class _Header extends StatelessWidget {
     required this.initials,
     required this.uploading,
     required this.onPickAvatar,
+    this.memberSince,
+    this.classes = const [],
   });
 
   final StudentUser? user;
   final String initials;
   final bool uploading;
   final VoidCallback onPickAvatar;
+
+  /// "Student since November 2025", from the website's profile.
+  final DateTime? memberSince;
+
+  /// The student's courses as chips that open them: (id, name).
+  final List<(String, String)> classes;
 
   @override
   Widget build(BuildContext context) {
@@ -921,6 +976,52 @@ class _Header extends StatelessWidget {
                 Text(
                   user!.email,
                   style: text.bodyLarge?.copyWith(color: t.onHeroMuted),
+                ),
+              ],
+              if (memberSince != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'Student since '
+                  '${DateFormat('MMMM y').format(memberSince!.toLocal())}',
+                  style: text.bodyMedium?.copyWith(color: t.onHeroMuted),
+                ),
+              ],
+              if (classes.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (id, name) in classes)
+                      Material(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: () =>
+                              Navigator.of(context).pushNamed('/subjects/$id'),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 36),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                name,
+                                style: text.labelMedium?.copyWith(
+                                  color: t.onHero,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ],
@@ -1059,6 +1160,162 @@ class _MenuTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _EmailDialog extends ConsumerStatefulWidget {
+  const _EmailDialog({required this.current, required this.hasPassword});
+  final String current;
+  final bool hasPassword;
+
+  @override
+  ConsumerState<_EmailDialog> createState() => _EmailDialogState();
+}
+
+class _EmailDialogState extends ConsumerState<_EmailDialog> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  bool _show = false;
+  String? _error;
+  String? _field;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _field = null;
+    });
+    try {
+      await ref.read(webProfileRepositoryProvider).changeEmail(
+            email: _email.text,
+            password: _password.text,
+          );
+      if (mounted) Navigator.of(context).pop(true);
+    } on FieldError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _field = e.field;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    if (!widget.hasPassword) {
+      return AlertDialog(
+        title: const Text('Change email'),
+        content: const Text(
+          'Set a password first. Changing how you sign in asks for it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Close'),
+          ),
+        ],
+      );
+    }
+    String? under(String f) => _field == f ? _error : null;
+    final general =
+        _field == null || (_field != 'email' && _field != 'password')
+            ? _error
+            : null;
+    return AlertDialog(
+      title: const Text('Change email'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (general != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: t.danger.bg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: t.danger.line),
+                ),
+                child: Text(general, style: TextStyle(color: t.danger.fg)),
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (widget.current.isNotEmpty) ...[
+              MutedText('Now: ${widget.current}', maxLines: 2),
+              const SizedBox(height: 14),
+            ],
+            TextField(
+              key: const Key('new-email'),
+              controller: _email,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: 'New email',
+                errorText: under('email'),
+                helperText: under('email') == null
+                    ? 'You will sign in with this from now on.'
+                    : null,
+                helperMaxLines: 2,
+                errorMaxLines: 3,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              key: const Key('email-password'),
+              controller: _password,
+              obscureText: !_show,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _busy ? null : _save(),
+              decoration: InputDecoration(
+                labelText: 'Your current password',
+                errorText: under('password'),
+                errorMaxLines: 3,
+                suffixIcon: IconButton(
+                  tooltip: _show ? 'Hide password' : 'Show password',
+                  onPressed: () => setState(() => _show = !_show),
+                  icon: Icon(
+                    _show
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Change email'),
+        ),
+      ],
     );
   }
 }

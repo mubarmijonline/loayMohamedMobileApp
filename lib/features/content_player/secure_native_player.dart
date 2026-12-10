@@ -427,7 +427,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
           if (ready)
             Center(
               child: AspectRatio(
-                aspectRatio: c!.value.aspectRatio,
+                aspectRatio: c.value.aspectRatio,
                 child: VideoPlayer(c),
               ),
             ),
@@ -442,7 +442,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
             ),
 
           if (ready && _blockedBy == null)
-            _Controls(controller: c!, title: widget.title),
+            _Controls(controller: c, title: widget.title),
 
           // Above the video, below nothing. Present in fullscreen because this
           // widget IS the fullscreen surface.

@@ -205,7 +205,8 @@ void main() {
     test('the signed token and expiry are preserved', () {
       final out = SecureWebPlayer.playbackUrl(
         bunny(
-            'https://iframe.mediadelivery.net/embed/1/abc?token=SIG&expires=9'),
+          'https://iframe.mediadelivery.net/embed/1/abc?token=SIG&expires=9',
+        ),
       );
       final q = Uri.parse(out).queryParameters;
       // Dropping either of these turns a working signed URL into a 403.
@@ -274,15 +275,21 @@ void _authWallTests() {
     });
 
     test('they are still blocked', () {
-      expect(policy.isAllowed(Uri.parse('https://accounts.google.com/signin')),
-          isFalse);
+      expect(
+        policy.isAllowed(Uri.parse('https://accounts.google.com/signin')),
+        isFalse,
+      );
     });
 
     test('an ordinary blocked host is not mistaken for an auth wall', () {
       expect(
-          PlayerNavigationPolicy.isAuthWallHost('evil.example.com'), isFalse);
+        PlayerNavigationPolicy.isAuthWallHost('evil.example.com'),
+        isFalse,
+      );
       expect(
-          PlayerNavigationPolicy.isAuthWallHost('drive.google.com'), isFalse);
+        PlayerNavigationPolicy.isAuthWallHost('drive.google.com'),
+        isFalse,
+      );
     });
 
     test('a lookalike auth host does not match', () {
@@ -314,9 +321,12 @@ void _streamUrlTests() {
         e.playbackUrl,
         '$origin/api/v1/student/content/abc/drive-stream',
       );
-      expect(e.needsWebView, isFalse,
-          reason: 'the proxy is raw mp4 — a WebView would be the wrong tool '
-              'and would reintroduce Google chrome');
+      expect(
+        e.needsWebView,
+        isFalse,
+        reason: 'the proxy is raw mp4 — a WebView would be the wrong tool '
+            'and would reintroduce Google chrome',
+      );
       expect(e.needsAuthHeader, isTrue);
     });
 
@@ -384,9 +394,12 @@ void _streamUrlTests() {
       });
       final u = Uri.parse(e.playbackUrl);
       expect(u.hasScheme, isTrue);
-      expect(u.hasAuthority, isTrue,
-          reason: 'video_player and WebView cannot open a schemeless URI, and '
-              'neither reports a useful error when handed one');
+      expect(
+        u.hasAuthority,
+        isTrue,
+        reason: 'video_player and WebView cannot open a schemeless URI, and '
+            'neither reports a useful error when handed one',
+      );
       expect(u.host, 'loaymotawie.com');
       expect(u.path, '/api/v1/student/content/abc/drive-stream');
     });
@@ -397,13 +410,15 @@ void _streamUrlTests() {
         'stream_url': 'https://iframe.mediadelivery.net/embed/1/a?token=t',
       });
       expect(
-          e.playbackUrl, 'https://iframe.mediadelivery.net/embed/1/a?token=t');
+        e.playbackUrl,
+        'https://iframe.mediadelivery.net/embed/1/a?token=t',
+      );
     });
 
     test('an unresolved embed never claims the auth header', () {
       // fromJson alone — no origin known. Guessing "ours" here would post the
       // bearer token to whatever host the URL turns out to name.
-      final e = ContentEmbed.fromJson({
+      final e = ContentEmbed.fromJson(const {
         'provider': 'drive',
         'stream_url': '/api/v1/student/content/abc/drive-stream',
       });
@@ -486,7 +501,10 @@ void _streamUrlTests() {
 
   test('hasVideo is false when the backend sends neither URL', () {
     final e = embed({'provider': 'drive'});
-    expect(e.hasVideo, isFalse,
-        reason: 'an empty URL must reach the error view, not a black WebView');
+    expect(
+      e.hasVideo,
+      isFalse,
+      reason: 'an empty URL must reach the error view, not a black WebView',
+    );
   });
 }

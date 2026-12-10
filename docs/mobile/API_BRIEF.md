@@ -443,6 +443,19 @@ own progress row, so there is nothing to leak.
 
 ---
 
+## 6a. The website's own API: `/api/v1/web/<path>`
+
+Added 2026-12-11 (loay_mohamed 11ca5226). Same Bearer token and checks as
+every app route; then the server runs the website route
+`/api/student/<path>` (student token) or `/api/parent/<path>` (parent
+token) as that user. Answers are the website's own JSON
+(`{success, data}`; errors `{success: false, error: "Text"}`, sometimes with
+`message` or `field`). Shapes: `frontend/student-portal/src/api.ts` and the
+parent portal's `api.ts`. The website logout is refused. Files may answer
+302 to a signed R2 link: fetch that without the Authorization header
+(`WebApi.bytes`). Uploads in pieces use the app routes below (the bridge
+takes GET, POST, PATCH, DELETE only).
+
 ## 7. Student — assignments and quizzes
 
 Homework and quizzes are one `assignments` collection separated by

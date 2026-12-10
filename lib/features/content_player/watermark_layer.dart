@@ -17,6 +17,7 @@ import '../../core/security/capture_event.dart';
 /// tighten [_tick] and the drift timer if you want exact parity.
 class WatermarkLayer extends StatefulWidget {
   const WatermarkLayer({
+    super.key,
     required this.text,
     required this.primary,
     required this.secondary,
@@ -95,7 +96,7 @@ class WatermarkLayerState extends State<WatermarkLayer> {
 
 /// Opaque panel shown while a recording, mirror or external display is live.
 class CaptureBlockPanel extends StatelessWidget {
-  const CaptureBlockPanel({required this.type});
+  const CaptureBlockPanel({super.key, required this.type});
 
   final CaptureEventType type;
 

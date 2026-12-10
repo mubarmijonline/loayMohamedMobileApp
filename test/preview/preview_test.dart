@@ -27,9 +27,7 @@ import 'package:loay_mohamed_elearning/features/auth/presentation/login_screen.d
 import 'package:loay_mohamed_elearning/features/auth/presentation/register_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/splash_screen.dart';
 import 'package:loay_mohamed_elearning/features/announcements/announcements_screen.dart';
-import 'package:loay_mohamed_elearning/features/auth/domain/student_user.dart';
 import 'package:loay_mohamed_elearning/features/parent/parent_home_screen.dart';
-import 'package:loay_mohamed_elearning/features/parent/student_detail/parent_student_detail_screen.dart';
 import 'package:loay_mohamed_elearning/features/profile/complete_profile_screen.dart';
 import 'package:loay_mohamed_elearning/features/settings/settings_screen.dart';
 import 'package:loay_mohamed_elearning/features/subjects/subject_detail_screen.dart';
@@ -77,13 +75,25 @@ Map<String, dynamic> _assignment(
     };
 
 final _assignments = [
-  _assignment('a1', 'Homework 7: Circle theorems', 'homework', 2, 'pending',
-      max: 40),
+  _assignment(
+    'a1',
+    'Homework 7: Circle theorems',
+    'homework',
+    2,
+    'pending',
+    max: 40,
+  ),
   _assignment('a2', 'Homework 6: Vectors', 'homework', -1, 'overdue', max: 30),
   _assignment('a3', 'Exam 3: Paper 1H mock', 'quiz', -10, 'graded', grade: 82),
   _assignment(
-      'a5', 'Homework 5: Simultaneous equations', 'homework', -12, 'graded',
-      grade: 27, max: 30),
+    'a5',
+    'Homework 5: Simultaneous equations',
+    'homework',
+    -12,
+    'graded',
+    grade: 27,
+    max: 30,
+  ),
   _assignment('a4', 'Exam 2: Paper 2H mock', 'quiz', -30, 'graded', grade: 74),
 ];
 
@@ -195,14 +205,14 @@ Object? _parentAnswer(String p) {
           'title': 'Homework 7: Circle theorems',
           'subject': _className,
           'due_date': _iso(2),
-          'status': 'pending'
+          'status': 'pending',
         },
         {
           '_id': 'pa2',
           'title': 'Homework 6: Vectors',
           'subject': _className,
           'due_date': _iso(-1),
-          'status': 'late'
+          'status': 'late',
         },
         {
           '_id': 'pa3',
@@ -211,7 +221,7 @@ Object? _parentAnswer(String p) {
           'due_date': _iso(-12),
           'status': 'graded',
           'grade': 27,
-          'max_grade': 30
+          'max_grade': 30,
         },
       ],
     };
@@ -226,14 +236,14 @@ Object? _parentAnswer(String p) {
           'due_date': _iso(-10),
           'status': 'graded',
           'grade': 82,
-          'max_grade': 100
+          'max_grade': 100,
         },
         {
           '_id': 'pq2',
           'title': 'Exam 4: Paper 2H mock',
           'subject': _className,
           'due_date': _iso(9),
-          'status': 'pending'
+          'status': 'pending',
         },
       ],
     };
@@ -246,7 +256,7 @@ Object? _parentAnswer(String p) {
           '_id': 'c1',
           'name': _className,
           'grade_percent': 78.5,
-          'absence_count': 1
+          'absence_count': 1,
         },
       ],
     };
@@ -272,7 +282,7 @@ Object? _parentAnswer(String p) {
           'body': 'Exam 3: 82/100.',
           'category': 'grade',
           'read': false,
-          'created_at': _iso(-1)
+          'created_at': _iso(-1),
         },
         {
           '_id': 'pn2',
@@ -280,7 +290,7 @@ Object? _parentAnswer(String p) {
           'body': 'Sara missed the lesson on 1 Dec.',
           'category': 'attendance',
           'read': true,
-          'created_at': _iso(-9)
+          'created_at': _iso(-9),
         },
       ],
     };
@@ -403,9 +413,13 @@ class _Server implements HttpClientAdapter {
   ) async {
     final data = _answer(o.path, o.queryParameters);
     if (data == null) {
-      return ResponseBody.fromString('{"success":false}', 404, headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      });
+      return ResponseBody.fromString(
+        '{"success":false}',
+        404,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
     }
     return ResponseBody.fromString(
       jsonEncode({'success': true, 'data': data}),
@@ -482,9 +496,6 @@ void main() {
     'complete-profile': () => const CompleteProfileScreen(),
     'announcements': () => const AnnouncementsScreen(),
     'parent-home': () => const ParentHomeScreen(),
-    'parent-child': () => const ParentStudentDetailScreen(
-          student: LinkedStudent(id: 'u1', name: 'Sara Ahmed', grade: '10'),
-        ),
     ...areaScreens,
   };
 
@@ -492,98 +503,79 @@ void main() {
     for (final size in _sizes.entries) {
       for (final dark in [false, true]) {
         final name = '${screen.key}-${size.key}-${dark ? 'dark' : 'light'}';
-        testWidgets(name, (tester) async {
-          SharedPreferences.setMockInitialValues({});
-          final prefs = await SharedPreferences.getInstance();
-          final tokens = _Tokens();
-          final client = ApiClient(
-            tokenStore: tokens,
-            onForceLogout: ({String? reason, String? message}) async {},
-          );
-          client.dio.httpClientAdapter = _Server();
-          final container = ProviderContainer(
-            overrides: [
-              sharedPreferencesProvider.overrideWithValue(prefs),
-              tokenStoreProvider.overrideWithValue(tokens),
-              apiClientProvider.overrideWithValue(client),
-            ],
-          );
-          addTearDown(container.dispose);
-          await tester.runAsync(
-            () {
-              _asParent = screen.key.startsWith('parent');
-              return container
-                  .read(authControllerProvider.notifier)
-                  .bootstrap();
-            },
-          );
+        testWidgets(
+          name,
+          (tester) async {
+            SharedPreferences.setMockInitialValues({});
+            final prefs = await SharedPreferences.getInstance();
+            final tokens = _Tokens();
+            final client = ApiClient(
+              tokenStore: tokens,
+              onForceLogout: ({String? reason, String? message}) async {},
+            );
+            client.dio.httpClientAdapter = _Server();
+            final container = ProviderContainer(
+              overrides: [
+                sharedPreferencesProvider.overrideWithValue(prefs),
+                tokenStoreProvider.overrideWithValue(tokens),
+                apiClientProvider.overrideWithValue(client),
+              ],
+            );
+            addTearDown(container.dispose);
+            await tester.runAsync(
+              () {
+                _asParent = screen.key.startsWith('parent');
+                return container
+                    .read(authControllerProvider.notifier)
+                    .bootstrap();
+              },
+            );
 
-          tester.view.physicalSize = size.value * 3;
-          tester.view.devicePixelRatio = 3;
-          tester.view.padding = const FakeViewPadding(top: 141, bottom: 102);
-          addTearDown(tester.view.reset);
+            tester.view.physicalSize = size.value * 3;
+            tester.view.devicePixelRatio = 3;
+            tester.view.padding = const FakeViewPadding(top: 141, bottom: 102);
+            addTearDown(tester.view.reset);
 
-          final boundary = GlobalKey();
-          await tester.pumpWidget(
-            UncontrolledProviderScope(
-              container: container,
-              child: RepaintBoundary(
-                key: boundary,
-                child: MaterialApp(
-                  debugShowCheckedModeBanner: false,
-                  theme: AppTheme.light(),
-                  darkTheme: AppTheme.dark(),
-                  themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-                  home: screen.value(),
+            final boundary = GlobalKey();
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: container,
+                child: RepaintBoundary(
+                  key: boundary,
+                  child: MaterialApp(
+                    debugShowCheckedModeBanner: false,
+                    theme: AppTheme.light(),
+                    darkTheme: AppTheme.dark(),
+                    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+                    home: screen.value(),
+                  ),
                 ),
               ),
-            ),
-          );
-          // Let the fake server answer and the images decode.
-          for (var i = 0; i < 6; i++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 60)),
             );
-            await tester.pump(const Duration(milliseconds: 300));
-          }
-          for (final e in find.byType(Image).evaluate()) {
-            final img = (e.widget as Image).image;
-            await tester.runAsync(() => precacheImage(img, e));
-          }
-          await tester.pump(const Duration(seconds: 2));
-          // The parent's child page loads each section on opening it.
-          if (screen.key == 'parent-child') {
-            for (final label in const [
-              'Quizzes & Exams',
-              'Progress Report',
-              'Attendance',
-            ]) {
-              await tester.ensureVisible(find.text(label));
-              await tester.tap(find.text(label));
-              for (var i = 0; i < 4; i++) {
-                await tester.runAsync(
-                  () => Future<void>.delayed(const Duration(milliseconds: 60)),
-                );
-                await tester.pump(const Duration(milliseconds: 300));
-              }
+            // Let the fake server answer and the images decode.
+            for (var i = 0; i < 6; i++) {
+              await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 60)),
+              );
+              await tester.pump(const Duration(milliseconds: 300));
             }
-            await tester.pump(const Duration(seconds: 1));
-            await tester.drag(
-              find.byType(Scrollable).first,
-              const Offset(0, 4000),
-            );
-            await tester.pumpAndSettle(const Duration(milliseconds: 100));
-          }
-
-          final ro = boundary.currentContext!.findRenderObject()!
-              as RenderRepaintBoundary;
-          final bytes = await tester.runAsync(() async {
-            final image = await ro.toImage(pixelRatio: 2);
-            final png = await image.toByteData(format: ui.ImageByteFormat.png);
-            return png!.buffer.asUint8List();
-          });
-          File('$_out/$name.png').writeAsBytesSync(bytes!);
-        }, skip: _out.isEmpty);
+            for (final e in find.byType(Image).evaluate()) {
+              final img = (e.widget as Image).image;
+              await tester.runAsync(() => precacheImage(img, e));
+            }
+            await tester.pump(const Duration(seconds: 2));
+            final ro = boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+            final bytes = await tester.runAsync(() async {
+              final image = await ro.toImage(pixelRatio: 2);
+              final png =
+                  await image.toByteData(format: ui.ImageByteFormat.png);
+              return png!.buffer.asUint8List();
+            });
+            File('$_out/$name.png').writeAsBytesSync(bytes!);
+          },
+          skip: _out.isEmpty,
+        );
       }
     }
   }

@@ -128,12 +128,14 @@ class _CountryPickerButton extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(Icons.arrow_drop_down_rounded,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.65),
-                size: 20),
+            Icon(
+              Icons.arrow_drop_down_rounded,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.65),
+              size: 20,
+            ),
           ],
         ),
       ),

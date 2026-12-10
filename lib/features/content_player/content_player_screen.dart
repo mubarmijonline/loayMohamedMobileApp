@@ -537,7 +537,10 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
           // Cloudflare are still iframes and get the full navigation
           // allowlist, injected hardening and control-strip overlay.
           _buildPlayer(
-              embed: embed, watermark: watermark, resumeFrom: resumeFrom),
+            embed: embed,
+            watermark: watermark,
+            resumeFrom: resumeFrom,
+          ),
 
           // Persistent fullscreen toggle, mirroring the back button.
           //

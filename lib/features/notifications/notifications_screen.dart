@@ -186,7 +186,9 @@ class _NotificationCell extends StatelessWidget {
                     ],
                     const SizedBox(height: 4),
                     Text(
-                      DateFormat.yMMMd().add_jm().format(item.createdAt.toLocal()),
+                      DateFormat.yMMMd()
+                          .add_jm()
+                          .format(item.createdAt.toLocal()),
                       style: text.bodySmall?.copyWith(color: t.textDisabled),
                     ),
                   ],

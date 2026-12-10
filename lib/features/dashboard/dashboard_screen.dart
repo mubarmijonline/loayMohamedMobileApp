@@ -11,6 +11,10 @@ import '../_shared/status.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../notifications/notifications_controller.dart';
 import '../providers.dart';
+import '../subjects/web_courses.dart';
+import '../attendance/checkin_banner.dart';
+import '../library/library_links.dart';
+import '../library/library_repository.dart';
 
 /// Home, as the website's dashboard: a welcome, the course, four facts that
 /// each open their page, the courses, upcoming work and recent notifications.
@@ -29,7 +33,9 @@ class DashboardScreen extends ConsumerWidget {
     Future<void> refresh() async {
       ref
         ..invalidate(studentClassesProvider)
-        ..invalidate(assignmentsProvider(null));
+        ..invalidate(assignmentsProvider(null))
+        ..invalidate(sessionPdfsProvider)
+        ..invalidate(pastPaperVideosProvider);
       await Future.wait([
         ref
             .read(studentClassesProvider.future)
@@ -51,6 +57,8 @@ class DashboardScreen extends ConsumerWidget {
           title: first.isEmpty ? 'Welcome back' : 'Welcome back,\n$first',
           subtitle: "Here's what's happening across your course today.",
         ),
+        // A lesson taking attendance right now: one tap to check in.
+        const CheckinBanner(),
         if (classes.hasError && classList.isEmpty)
           Glass(
             child: ErrorStateView(
@@ -93,6 +101,7 @@ class DashboardScreen extends ConsumerWidget {
               ],
             ),
           ),
+        const LibraryLinks(),
         SectionCard(
           title: 'Upcoming Assignments',
           trailing: TextButton(
@@ -136,15 +145,23 @@ class DashboardScreen extends ConsumerWidget {
 
 // ───────────────────────────── course card ─────────────────────────────
 
-/// "IGCSE Maths", the sitting, and the months left, beside our mark.
-class _CourseCard extends StatelessWidget {
+/// "IGCSE Maths", the board and the sitting, and the months left, beside our
+/// mark and the board's (website: `Dashboard.tsx` CourseTile).
+class _CourseCard extends ConsumerWidget {
   const _CourseCard({required this.course});
   final StudentClass course;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final text = Theme.of(context).textTheme;
+    // The board comes from the website's course list; until it answers (or
+    // on an older server) the card shows our mark alone.
+    final webCourses = ref.watch(webCoursesProvider).valueOrNull ?? const [];
+    var board = '';
+    for (final c in webCourses) {
+      if (c.id == course.id) board = c.board;
+    }
     final sitting = Sitting.parse(course.examBoard);
     final subject = (course.subject ?? '').toLowerCase().startsWith('math')
         ? 'Maths'
@@ -153,19 +170,15 @@ class _CourseCard extends StatelessWidget {
         .where((s) => s.trim().isNotEmpty)
         .join(' ');
     final months = sitting?.monthsLeft() ?? 0;
+    final line = [
+      if (boardFullName(board) != null) boardFullName(board)!,
+      if (sitting != null) sitting.label,
+    ].join(' · ');
     return Glass(
       onTap: () => Navigator.of(context).pushNamed('/subjects/${course.id}'),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(40),
-              boxShadow: t.shadow2,
-            ),
-            child: Image.asset('assets/images/loay-logo-128.webp', height: 34),
-          ),
+          BoardBadge(board: board),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -178,11 +191,11 @@ class _CourseCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                MutedText(sitting?.label ?? course.name),
+                MutedText(line.isEmpty ? course.name : line, maxLines: 2),
                 if (months > 0) ...[
                   const SizedBox(height: 8),
                   ToneChip(
-                    label: '$months months to go',
+                    label: '$months ${months == 1 ? 'month' : 'months'} to go',
                     tone: t.info,
                     outlined: false,
                   ),
@@ -377,6 +390,14 @@ class _LatestExamTile extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (latest.gradeLetter != null) ...[
+                  const SizedBox(height: 8),
+                  ToneChip(
+                    label: 'Grade ${latest.gradeLetter}',
+                    tone: t.success,
+                    outlined: false,
+                  ),
+                ],
                 const SizedBox(height: 10),
                 MutedText(latest.title),
               ],
@@ -404,8 +425,7 @@ class _ToDoTile extends StatelessWidget {
     final weekEnd = DateTime.now().add(const Duration(days: 7));
     final week = open
         .where(
-          (a) =>
-              !a.isOverdue && a.dueAt != null && a.dueAt!.isBefore(weekEnd),
+          (a) => !a.isOverdue && a.dueAt != null && a.dueAt!.isBefore(weekEnd),
         )
         .length;
     return _Tile(

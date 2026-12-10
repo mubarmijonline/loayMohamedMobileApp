@@ -15,11 +15,15 @@ final themeModeProvider = StateNotifierProvider<ThemeModeController, ThemeMode>(
     final controller = ThemeModeController(ref.read(kvCacheProvider));
     // Reload the saved theme whenever the signed-in user changes so each
     // student gets their own preference.
-    ref.listen<AuthState>(authControllerProvider, (prev, next) {
-      if (prev?.user?.id != next.user?.id) {
-        controller.reloadForUser(next.user?.id);
-      }
-    }, fireImmediately: true);
+    ref.listen<AuthState>(
+      authControllerProvider,
+      (prev, next) {
+        if (prev?.user?.id != next.user?.id) {
+          controller.reloadForUser(next.user?.id);
+        }
+      },
+      fireImmediately: true,
+    );
     return controller;
   },
 );

@@ -51,18 +51,18 @@ class PushService {
     }
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Stay in the loop'),
         content: const Text(
           'Get notified about new lessons, assignments, grades, and announcements from your teacher.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(_, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Not now'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(_, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Enable'),
           ),
         ],

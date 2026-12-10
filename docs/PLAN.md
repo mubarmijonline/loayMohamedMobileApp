@@ -13,6 +13,13 @@ Sources compared:
 
 ## How the app talks to the server
 
+**Update 2026-12-11: the bridge.** Instead of a hand-written /api/v1 twin per
+feature, the server's `/api/v1/web/<path>` runs the website's own route
+(`/api/student/<path>` for a student, `/api/parent/<path>` for a parent) as
+the token's user (loay_mohamed 11ca5226). The app's `WebApi`
+(lib/core/network/web_api.dart) uses it. The notes below describe the plan
+before that and are kept for the record.
+
 - The app uses `/api/v1` with a Bearer token. The web portals use
   `/api/student` and `/api/parent` with a cookie session.
 - Most new website features exist only on the web APIs. Each one needs a
@@ -77,19 +84,19 @@ the end, after build 14 clears review.
 
 1. `01-cleanup` - done 05b2d2c: Cloudflare Stream code removed.
 2. `02-r2-delivery` - done 05b2d2c (server fbf5ef12): S13, see its milestone file.
-3. `03-ui-revamp` - asked 2026-12-10: the whole app looks like the website.
+3. `03-ui-revamp` - built (see its file) - asked 2026-12-10: the whole app looks like the website.
    Done before the feature milestones so their screens are built once, in the
    new style. See its milestone file; `docs/PRD.md` is the functional spec.
-4. `04-exams-and-marking` - S4, S6, S9: exams tab, grade letters, breakdown, comments.
-5. `05-uploads` - S7: upload in pieces, remove a file.
-6. `06-pdfs-and-past-papers` - S1, S2.
-7. `07-attendance-checkin` - S3.
-8. `08-self-marking` - S5.
-9. `09-classes-and-profile` - S8, S10, S11, S12.
-10. `10-parent-exams-homework` - P2, P3.
-11. `11-parent-learning-attendance` - P1, P4, P5.
-12. `12-parent-reports-profile` - P6, P7.
-13. `13-iphone-xtool` - asked 2026-12-10: a step-by-step guide to build and
+4. `04-exams-and-marking` - built (see its file) - S4, S6, S9: exams tab, grade letters, breakdown, comments.
+5. `05-uploads` - built (see its file) - S7: upload in pieces, remove a file.
+6. `06-pdfs-and-past-papers` - built (see its file) - S1, S2.
+7. `07-attendance-checkin` - built (see its file) - S3.
+8. `08-self-marking` - built (see its file) - S5.
+9. `09-courses-and-profile` - built (see its file) - S8, S10, S11, S12.
+10. `10-parent-exams-homework` - built (see its file) - P2, P3.
+11. `11-parent-learning-attendance` - built (see its file) - P1, P4, P5.
+12. `12-parent-reports-profile` - built (see its file) - P6, P7.
+13. `13-iphone-xtool` - guide written (docs/IPHONE_WITH_XTOOL.md), build job on main (ios-sideload); asked 2026-12-10: a step-by-step guide to build and
     install on the owner's iPhone with xtool. First check xtool can build a
     Flutter app at all (it is made for Swift packages), from its own docs.
 

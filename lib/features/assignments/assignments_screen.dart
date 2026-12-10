@@ -203,10 +203,24 @@ class _TaskRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  if ((item.subjectName ?? '').isNotEmpty)
+                  if (item.guestOf != null)
+                    MutedText('Sat with ${item.guestOf!.className}')
+                  else if ((item.subjectName ?? '').isNotEmpty)
                     MutedText(item.subjectName!),
                   const SizedBox(height: 6),
-                  ToneChip(label: status.label, tone: status.tone),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ToneChip(label: status.label, tone: status.tone),
+                      if (item.gradeLetter != null)
+                        ToneChip(
+                          label: 'Grade ${item.gradeLetter}',
+                          tone: t.success,
+                          outlined: false,
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -282,7 +296,9 @@ class _Results extends StatelessWidget {
     if (marked.isEmpty) return const SizedBox.shrink();
     final pcts = [for (final a in marked) percentOf(a)!];
     final latest = pcts.last;
-    final change = pcts.length > 1 ? (latest - pcts[pcts.length - 2]).round() : 0;
+    final latestGrade = marked.last.gradeLetter;
+    final change =
+        pcts.length > 1 ? (latest - pcts[pcts.length - 2]).round() : 0;
     final avg = pcts.reduce((a, b) => a + b) / pcts.length;
     final best = pcts.reduce((a, b) => a > b ? a : b);
 
@@ -328,6 +344,7 @@ class _Results extends StatelessWidget {
                         ),
                       ),
               ),
+              if (latestGrade != null) fact('Grade', latestGrade),
               fact('Average', '${avg.round()}%'),
               fact('Best', '${best.round()}%'),
             ],

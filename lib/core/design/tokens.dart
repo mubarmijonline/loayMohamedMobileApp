@@ -150,8 +150,11 @@ class AppTokens extends ThemeExtension<AppTokens> {
     return Alignment(math.sin(r), -math.cos(r));
   }
 
-  static LinearGradient _linear(double deg, List<Color> colors,
-          [List<double>? stops]) =>
+  static LinearGradient _linear(
+    double deg,
+    List<Color> colors, [
+    List<double>? stops,
+  ]) =>
       LinearGradient(
         begin: -_to(deg),
         end: _to(deg),

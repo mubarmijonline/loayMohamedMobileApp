@@ -359,7 +359,8 @@ class ContentSection extends Equatable {
     void closeGroup() {
       if (bucket.isNotEmpty) {
         groups.add(
-            ContentGroup(title: currentGroup ?? '(Ungrouped)', items: bucket));
+          ContentGroup(title: currentGroup ?? '(Ungrouped)', items: bucket),
+        );
         bucket = <ContentItem>[];
       }
     }
@@ -368,13 +369,16 @@ class ContentSection extends Equatable {
       closeGroup();
       if (groups.isNotEmpty) {
         final id = currentClass ?? '';
-        sections.add(ContentSection(
-          classId: id,
-          className:
-              byId[id]?.name ?? groups.first.items.first.className ?? 'Course',
-          groups: groups,
-          studentClass: byId[id],
-        ));
+        sections.add(
+          ContentSection(
+            classId: id,
+            className: byId[id]?.name ??
+                groups.first.items.first.className ??
+                'Course',
+            groups: groups,
+            studentClass: byId[id],
+          ),
+        );
         groups = <ContentGroup>[];
       }
     }
@@ -997,6 +1001,10 @@ class Assignment extends Equatable {
     this.attachmentFilename,
     this.attachmentMime,
     this.attachmentSize,
+    this.gradeLetter,
+    this.listedGrade,
+    this.completion,
+    this.guestOf,
   });
 
   final String id;
@@ -1027,6 +1035,20 @@ class Assignment extends Equatable {
   final String? attachmentMime;
   final int? attachmentSize;
 
+  /// The grade the mark earns (A* to U, or 9 to 3 for Edexcel O Level), on
+  /// exams with a released mark only. From the website's API.
+  final String? gradeLetter;
+
+  /// The website's list sends a released mark at the top level, with no
+  /// submission object; null when nothing is released.
+  final num? listedGrade;
+
+  /// How much of a homework nobody marks staff recorded as done.
+  final WorkCompletion? completion;
+
+  /// An exam sat as a guest of another group.
+  final GuestOf? guestOf;
+
   /// Valid values of `submission_status` per API_BRIEF §7. `late` is NOT one
   /// of them — it only ever appears inside `submission_states`.
   static const validStatuses = {'graded', 'submitted', 'overdue', 'pending'};
@@ -1053,11 +1075,12 @@ class Assignment extends Equatable {
 
   /// Marked, but the teacher has not released the mark. Show "awaiting
   /// release" and no number.
-  bool get awaitingRelease => isGraded && !(submission?.released ?? false);
+  bool get awaitingRelease => isGraded && visibleGrade == null;
 
   /// The mark to display, or null when there is nothing to show yet.
-  num? get visibleGrade =>
-      submission?.hasVisibleGrade == true ? submission!.grade : null;
+  num? get visibleGrade => submission?.hasVisibleGrade == true
+      ? submission!.grade
+      : (submission == null ? listedGrade : null);
 
   factory Assignment.fromJson(Map<String, dynamic> j) {
     // The detail route nests the assignment under `assignment` and puts the
@@ -1111,8 +1134,42 @@ class Assignment extends Equatable {
       attachmentFilename: root['attachment_filename']?.toString(),
       attachmentMime: root['attachment_mime']?.toString(),
       attachmentSize: _toInt(root['attachment_size']),
+      gradeLetter: _nonEmpty(root['grade_letter']),
+      listedGrade: submission == null ? _toNum(root['grade']) : null,
+      completion: root['completion'] is Map
+          ? WorkCompletion.fromJson(
+              Map<String, dynamic>.from(root['completion'] as Map),
+            )
+          : null,
+      guestOf: root['guest_of'] is Map
+          ? GuestOf.fromJson(Map<String, dynamic>.from(root['guest_of'] as Map))
+          : null,
     );
   }
+
+  /// The same work with what only the website's detail carries added on.
+  Assignment withExtras(AssignmentExtras x) => Assignment(
+        id: id,
+        title: title,
+        type: type,
+        subjectId: subjectId,
+        subjectName: subjectName,
+        description: description,
+        dueAt: dueAt,
+        createdAt: createdAt,
+        status: status,
+        states: states,
+        submission: submission,
+        maxScore: maxScore,
+        attachmentUrl: attachmentUrl,
+        attachmentFilename: attachmentFilename,
+        attachmentMime: attachmentMime,
+        attachmentSize: attachmentSize,
+        gradeLetter: x.gradeLetter ?? gradeLetter,
+        listedGrade: listedGrade,
+        completion: x.completion ?? completion,
+        guestOf: x.guestOf ?? guestOf,
+      );
 
   /// Mirrors the server's precedence `graded > submitted > overdue > pending`
   /// (backend `services/submission_state.py`). Used only as a fallback when
@@ -1142,6 +1199,242 @@ class Assignment extends Equatable {
         attachmentFilename,
         attachmentMime,
         attachmentSize,
+        gradeLetter,
+        listedGrade,
+        completion,
+        guestOf,
+      ];
+}
+
+String? _nonEmpty(Object? v) {
+  final t = v?.toString().trim() ?? '';
+  return t.isEmpty ? null : t;
+}
+
+/// `completion`: how much of a homework nobody marks staff recorded as done.
+class WorkCompletion extends Equatable {
+  const WorkCompletion({
+    required this.percent,
+    this.pagesDone,
+    this.pagesTotal,
+  });
+
+  final num percent;
+  final int? pagesDone;
+  final int? pagesTotal;
+
+  factory WorkCompletion.fromJson(Map<String, dynamic> j) => WorkCompletion(
+        percent: _toNum(j['percent']) ?? 0,
+        pagesDone: _toInt(j['pages_done']),
+        pagesTotal: _toInt(j['pages_total']),
+      );
+
+  @override
+  List<Object?> get props => [percent, pagesDone, pagesTotal];
+}
+
+/// `guest_of`: an exam the student sits with another group. `canUpload` is
+/// sent on the exam's own page: false once the guest's place was removed.
+class GuestOf extends Equatable {
+  const GuestOf({required this.className, this.classId, this.canUpload});
+
+  final String className;
+  final String? classId;
+  final bool? canUpload;
+
+  factory GuestOf.fromJson(Map<String, dynamic> j) => GuestOf(
+        className: (j['class_name'] ?? 'another group').toString(),
+        classId: j['class_id']?.toString(),
+        canUpload: j['can_upload'] is bool ? j['can_upload'] as bool : null,
+      );
+
+  @override
+  List<Object?> get props => [className, classId, canUpload];
+}
+
+/// Something the team wrote to this student about this work, with the
+/// student's replies under it. Shown as soon as it is posted.
+class AssignmentComment extends Equatable {
+  const AssignmentComment({
+    required this.id,
+    required this.text,
+    required this.authorName,
+    required this.authorRole,
+    this.createdAt,
+    this.mine = false,
+    this.replies = const [],
+  });
+
+  final String id;
+  final String text;
+  final String authorName;
+
+  /// Admin, Teacher, Assistant or Student.
+  final String authorRole;
+  final DateTime? createdAt;
+
+  /// The student's own reply, which they may delete.
+  final bool mine;
+  final List<AssignmentComment> replies;
+
+  factory AssignmentComment.fromJson(Map<String, dynamic> j) =>
+      AssignmentComment(
+        id: (j['id'] ?? j['_id'] ?? '').toString(),
+        text: (j['text'] ?? '').toString(),
+        authorName: (j['author_name'] ?? '').toString(),
+        authorRole: (j['author_role'] ?? '').toString(),
+        createdAt: _toDate(j['created_at']),
+        mine: j['mine'] == true,
+        replies: AssignmentComment.listFrom(j['replies']),
+      );
+
+  static List<AssignmentComment> listFrom(Object? v) =>
+      (v as List?)
+          ?.whereType<Map>()
+          .map((m) => AssignmentComment.fromJson(Map<String, dynamic>.from(m)))
+          .toList() ??
+      const [];
+
+  @override
+  List<Object?> get props =>
+      [id, text, authorName, authorRole, createdAt, mine, replies];
+}
+
+/// Whether this student may mark their own paper, and whether a go is left.
+/// `status`: available, used, pending (asked for another go) or granted.
+class SelfMarkState extends Equatable {
+  const SelfMarkState({
+    required this.allowed,
+    required this.status,
+    required this.canMark,
+  });
+
+  final bool allowed;
+  final String status;
+  final bool canMark;
+
+  factory SelfMarkState.fromJson(Map<String, dynamic> j) => SelfMarkState(
+        allowed: j['allowed'] == true,
+        status: (j['status'] ?? 'available').toString(),
+        canMark: j['can_mark'] == true,
+      );
+
+  @override
+  List<Object?> get props => [allowed, status, canMark];
+}
+
+/// One file the student handed in, as the teacher sees it (a PDF made from
+/// photos counts its pages).
+class HandedInPart extends Equatable {
+  const HandedInPart({required this.name, this.pages});
+
+  final String name;
+  final int? pages;
+
+  @override
+  List<Object?> get props => [name, pages];
+}
+
+/// What only the website's detail route carries, laid over the app API's.
+class AssignmentExtras extends Equatable {
+  const AssignmentExtras({
+    this.gradeLetter,
+    this.completion,
+    this.guestOf,
+    this.comments = const [],
+    this.selfMark,
+    this.markingProgress = 'none',
+    this.handedIn = const [],
+    this.released = false,
+  });
+
+  final String? gradeLetter;
+  final WorkCompletion? completion;
+  final GuestOf? guestOf;
+  final List<AssignmentComment> comments;
+  final SelfMarkState? selfMark;
+
+  /// none, working (being marked now) or awaiting_release (marked, being
+  /// checked). Never says why something failed.
+  final String markingProgress;
+
+  /// What was handed in, a chip per file, in the server's order: the index
+  /// is what removing a file sends.
+  final List<HandedInPart> handedIn;
+
+  /// Whether the mark is released; handed-in files can no longer change then.
+  final bool released;
+
+  factory AssignmentExtras.fromJson(Map<String, dynamic> j) {
+    final sub = j['submission'] is Map
+        ? Map<String, dynamic>.from(j['submission'] as Map)
+        : null;
+    final parts = <HandedInPart>[];
+    for (final f
+        in (sub?['files'] as List?)?.whereType<Map>() ?? const <Map>[]) {
+      final inner =
+          (f['parts'] as List?)?.whereType<Map>().toList() ?? const [];
+      if (inner.isNotEmpty) {
+        for (final p in inner) {
+          parts.add(
+            HandedInPart(
+              name: (p['name'] ?? 'Submitted file').toString(),
+              pages: _toInt(p['pages']),
+            ),
+          );
+        }
+      } else {
+        parts.add(
+          HandedInPart(
+            name: (f['filename'] ?? f['file_name'] ?? 'Submitted file')
+                .toString(),
+          ),
+        );
+      }
+    }
+    return AssignmentExtras(
+      gradeLetter: _nonEmpty(j['grade_letter']),
+      completion: j['completion'] is Map
+          ? WorkCompletion.fromJson(
+              Map<String, dynamic>.from(j['completion'] as Map),
+            )
+          : null,
+      guestOf: j['guest_of'] is Map
+          ? GuestOf.fromJson(Map<String, dynamic>.from(j['guest_of'] as Map))
+          : null,
+      comments: AssignmentComment.listFrom(j['comments']),
+      selfMark: j['self_mark'] is Map
+          ? SelfMarkState.fromJson(
+              Map<String, dynamic>.from(j['self_mark'] as Map),
+            )
+          : null,
+      markingProgress: (j['marking_progress'] ?? 'none').toString(),
+      handedIn: parts,
+      released: sub?['released'] == true,
+    );
+  }
+
+  AssignmentExtras withComments(List<AssignmentComment> c) => AssignmentExtras(
+        gradeLetter: gradeLetter,
+        completion: completion,
+        guestOf: guestOf,
+        comments: c,
+        selfMark: selfMark,
+        markingProgress: markingProgress,
+        handedIn: handedIn,
+        released: released,
+      );
+
+  @override
+  List<Object?> get props => [
+        gradeLetter,
+        completion,
+        guestOf,
+        comments,
+        selfMark,
+        markingProgress,
+        handedIn,
+        released,
       ];
 }
 

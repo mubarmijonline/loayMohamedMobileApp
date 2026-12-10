@@ -8,10 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Stands in for the native side so the channel contract can be asserted
 /// without a device.
 class _FakeNative {
-  _FakeNative({this.protected = true, this.compromised = false});
-
-  bool protected;
-  bool compromised;
+  bool protected = true;
+  bool compromised = false;
   final List<String> calls = [];
 
   Future<Object?> handle(MethodCall call) async {

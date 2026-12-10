@@ -192,7 +192,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 DropdownButtonFormField<int>(
                                   // Same size as the text fields around it.
                                   style: Theme.of(context).textTheme.bodyLarge,
-                                  value: _grade,
+                                  initialValue: _grade,
                                   decoration: const InputDecoration(
                                     labelText: 'Grade',
                                     prefixIcon: Icon(Icons.class_rounded),

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/providers.dart';
 import '_shared/models.dart';
-import 'auth/presentation/auth_controller.dart';
+import 'assignments/assignment_web.dart';
 import 'student_repository.dart';
 
 final studentRepositoryProvider = Provider<StudentRepository>(
@@ -208,16 +208,36 @@ final progressProvider = FutureProvider.family<SubjectProgress, String>(
   (ref, id) => ref.read(studentRepositoryProvider).progress(id),
 );
 
+/// The website's list (grade letters, pages done, exams sat as a guest);
+/// the app API's when the server has no `/api/v1/web/` yet.
 final assignmentsProvider = FutureProvider.family<List<Assignment>, String?>(
-  (ref, type) => ref.read(studentRepositoryProvider).assignments(type: type),
+  (ref, type) async {
+    try {
+      return await ref.read(assignmentWebProvider).list(type: type);
+    } on Object {
+      return ref.read(studentRepositoryProvider).assignments(type: type);
+    }
+  },
 );
+
+/// What only the website's detail carries (comments, self-marking, marking
+/// progress, grade letter, what was handed in). Null on a server without it:
+/// the page then shows what the app API sends, as before.
+final assignmentExtrasProvider =
+    FutureProvider.family<AssignmentExtras?, String>((ref, id) async {
+  try {
+    return await ref.read(assignmentWebProvider).extras(id);
+  } on Object {
+    return null;
+  }
+});
 
 final assignmentProvider = FutureProvider.family<Assignment, String>(
   (ref, id) => ref.read(studentRepositoryProvider).assignment(id),
 );
 
 final quizzesProvider = FutureProvider<List<Assignment>>(
-  (ref) => ref.read(studentRepositoryProvider).quizzes(),
+  (ref) => ref.watch(assignmentsProvider('quiz').future),
 );
 
 /// Per-subject workload counters, derived from the homework + quizzes feeds.
@@ -305,4 +325,3 @@ final contentEmbedProvider = FutureProvider.family<ContentEmbed, String>(
 final contentResumeProvider = FutureProvider.family<ResumeState, String>(
   (ref, id) => ref.read(studentRepositoryProvider).contentResume(id),
 );
-

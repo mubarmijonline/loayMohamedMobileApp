@@ -356,7 +356,7 @@ class AuthRepository {
         throw ValidationFailure(env.errorMessage ?? 'Could not update profile');
       }
       if (env.data == null) {
-        return profile();
+        return await profile();
       }
       return StudentUser.fromJson(env.data!);
     } on DioException catch (e) {

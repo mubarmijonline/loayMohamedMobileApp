@@ -11,8 +11,11 @@ void main() {
     test('a login body keeps the identifier and loses the password', () {
       final out = redact({'mobile': '+201200348131', 'password': 'hunter2'})
           as Map<Object?, Object?>;
-      expect(out['mobile'], '+201200348131',
-          reason: 'the identifier is what makes a log line useful');
+      expect(
+        out['mobile'],
+        '+201200348131',
+        reason: 'the identifier is what makes a log line useful',
+      );
       expect(out['password'], '<redacted>');
     });
 

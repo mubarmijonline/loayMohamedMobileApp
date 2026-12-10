@@ -7,11 +7,15 @@ import '../core/error/failures.dart';
 import '../features/announcements/announcements_screen.dart';
 import '../features/assignments/assignment_detail_screen.dart';
 import '../features/assignments/assignments_screen.dart';
+import '../features/attendance/attend_screen.dart';
+import '../features/attendance/checkin.dart';
 import '../features/auth/presentation/auth_controller.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/splash_screen.dart';
 import '../features/content_player/content_player_screen.dart';
+import '../features/library/past_papers_screen.dart';
+import '../features/library/session_pdfs_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/notifications/push_service.dart';
 import '../features/parent/parent_home_screen.dart';
@@ -91,8 +95,11 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
             context: ctx,
             barrierDismissible: false,
             builder: (dialogCtx) => AlertDialog(
-              icon: Icon(Icons.block_rounded,
-                  color: Theme.of(dialogCtx).colorScheme.error, size: 36),
+              icon: Icon(
+                Icons.block_rounded,
+                color: Theme.of(dialogCtx).colorScheme.error,
+                size: 36,
+              ),
               title: const Text('Account blocked'),
               content: Text(err.message),
               actions: [
@@ -168,6 +175,37 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
             settings: settings,
           );
         }
+        // Check-in from a QR link: /attend/<token>, or the website's own
+        // /student/app/attend/<token>.
+        if (name.startsWith('/attend/') ||
+            name.contains('/student/app/attend/')) {
+          final token = checkinTokenFrom(name);
+          if (token != null) {
+            return MaterialPageRoute(
+              builder: (_) => AttendScreen(token: token),
+              settings: settings,
+            );
+          }
+        }
+        // Handouts and past papers, optionally for one course:
+        // /pdfs, /past-papers, ?class=<id>.
+        final uri = Uri.tryParse(name);
+        if (uri != null &&
+            (uri.path == '/pdfs' || uri.path == '/past-papers')) {
+          final classId = uri.queryParameters['class'];
+          return MaterialPageRoute(
+            builder: (_) => uri.path == '/pdfs'
+                ? SessionPdfsScreen(classId: classId)
+                : PastPaperVideosScreen(classId: classId),
+            settings: settings,
+          );
+        }
+        if (name == '/attend') {
+          return MaterialPageRoute(
+            builder: (_) => const AttendScreen(),
+            settings: settings,
+          );
+        }
         // Assignment detail: /assignments/:id
         if (name.startsWith('/assignments/') &&
             name.length > '/assignments/'.length) {
@@ -180,10 +218,14 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
         switch (name) {
           case '/parent/home':
             return MaterialPageRoute(
-                builder: (_) => const ParentHomeScreen(), settings: settings);
+              builder: (_) => const ParentHomeScreen(),
+              settings: settings,
+            );
           case '/home':
             return MaterialPageRoute(
-                builder: (_) => const AppShell(), settings: settings);
+              builder: (_) => const AppShell(),
+              settings: settings,
+            );
           case '/login':
             return MaterialPageRoute(
               builder: (_) => const LoginScreen(),

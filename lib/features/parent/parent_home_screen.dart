@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,77 +10,80 @@ import '../../core/design/tokens.dart';
 import '../../core/utils/legal_links.dart';
 import '../auth/domain/student_user.dart';
 import '../auth/presentation/auth_controller.dart';
-import 'student_detail/parent_student_detail_screen.dart';
+import 'portal/child_screen.dart';
+import 'portal/models.dart';
+import 'portal/profile_screen.dart';
+import 'portal/repository.dart';
+import 'portal/widgets.dart';
 
-/// Parent home, as the website's parent portal: a welcome, then each linked
-/// child as a card that opens their page.
+/// Parent home, as the website's parent portal: a welcome, then each child
+/// as a card that opens their page. A parent with details missing fills them
+/// in first, as on the website.
 class ParentHomeScreen extends ConsumerWidget {
   const ParentHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
     final user = ref.watch(authControllerProvider).user;
-    final students = user?.linkedStudents ?? const <LinkedStudent>[];
+    final me = ref.watch(parentMeProvider);
+    final mine = me.valueOrNull;
+    final name = mine != null && mine.name.trim().isNotEmpty
+        ? mine.name
+        : (user?.name ?? '');
+    final first = name.trim().split(RegExp(r'\s+')).first;
+
+    // The website's children, with their courses; until they arrive (or if
+    // the website cannot be reached) the ones the sign-in returned.
+    final children = mine?.children ??
+        [
+          for (final s in user?.linkedStudents ?? const <LinkedStudent>[])
+            ParentChild(
+              id: s.id,
+              name: s.name,
+              firstName: s.name.split(' ').first,
+              avatarUrl: s.avatarUrl,
+              courseLine: s.grade == null ? '' : _formatGrade(s.grade!),
+            ),
+        ];
+    final missing = mine?.missing ?? const <String>[];
 
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        titleSpacing: 16,
-        title: Row(
-          children: [
-            // The mark is navy; on the dark bar it sits on a white tile.
-            Container(
-              padding: t.isDark ? const EdgeInsets.all(4) : EdgeInsets.zero,
-              decoration: BoxDecoration(
-                color: t.isDark ? Colors.white : null,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Image.asset(
-                'assets/images/loay-logo-128.webp',
-                height: t.isDark ? 30 : 36,
-                semanticLabel: 'Loay',
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Flexible(
-              child: Text(
-                'Mr. Loay Motawie',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Privacy policy',
-            icon: const Icon(Icons.privacy_tip_outlined),
-            onPressed: () => LegalLinks.open(context, LegalLinks.privacyPolicy),
-          ),
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () {
-              ref.read(authControllerProvider.notifier).logout();
-              // Navigation to /login is handled centrally in app.dart.
-            },
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
+      appBar: const _GlassBar(),
       body: PageScroll(
+        onRefresh: () async => ref.invalidate(parentMeProvider),
         children: [
           BrandHero(
-            title: user?.name.isNotEmpty == true
-                ? 'Hello,\n${user!.name.trim().split(RegExp(r'\s+')).first}'
-                : 'Parent portal',
-            subtitle: students.isEmpty
-                ? 'Your child’s homework, exams and attendance.'
-                : '${students.length} '
-                    '${students.length == 1 ? 'child' : 'children'} '
+            title: first.isEmpty ? 'Parent portal' : 'Hello,\n$first',
+            subtitle: children.isEmpty
+                ? 'Your child’s assignments, exams and attendance.'
+                : '${children.length} '
+                    '${children.length == 1 ? 'child' : 'children'} '
                     'linked to your account.',
           ),
-          if (students.isEmpty)
+          if (mine != null && missing.isNotEmpty)
+            SectionCard(
+              title: 'Welcome. A few details first',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const MutedText(
+                    'So the team knows who they are talking to. You can '
+                    'change these later in your profile.',
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 14),
+                  DetailsForm(
+                    me: mine,
+                    submitLabel: 'Continue',
+                    onSaved: () => ref.invalidate(parentMeProvider),
+                  ),
+                ],
+              ),
+            )
+          else if (children.isEmpty && me.isLoading)
+            const SkeletonBox(height: 96, radius: 16)
+          else if (children.isEmpty)
             const Glass(
               child: EmptyState(
                 title: 'No students linked yet',
@@ -91,10 +96,83 @@ class ParentHomeScreen extends ConsumerWidget {
             ResponsiveGrid(
               phone: 1,
               tablet: 2,
-              children: [for (final s in students) _StudentCard(student: s)],
+              children: [for (final c in children) _ChildCard(child: c)],
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The top bar, on glass like the student app's: content scrolls under it.
+class _GlassBar extends ConsumerWidget implements PreferredSizeWidget {
+  const _GlassBar();
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tokens;
+    final plain = solidGlass(context);
+    final fill = DecoratedBox(
+      decoration: BoxDecoration(
+        color: plain ? t.surface : t.glassSolid,
+        border: Border(bottom: BorderSide(color: t.glassBorder)),
+      ),
+    );
+    return AppBar(
+      titleSpacing: 16,
+      flexibleSpace: plain
+          ? fill
+          : ClipRect(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                child: fill,
+              ),
+            ),
+      title: Row(
+        children: [
+          // The mark is navy; on the dark bar it sits on a white tile.
+          Container(
+            padding: t.isDark ? const EdgeInsets.all(4) : EdgeInsets.zero,
+            decoration: BoxDecoration(
+              color: t.isDark ? Colors.white : null,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Image.asset(
+              'assets/images/loay-logo-128.webp',
+              height: t.isDark ? 30 : 36,
+              semanticLabel: 'Loay',
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Flexible(
+            child: Text('Mr. Loay Motawie', overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+      actions: [
+        IconButton(
+          tooltip: 'Your profile',
+          icon: const Icon(Icons.person_outline_rounded),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const ParentProfileScreen()),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Privacy policy',
+          icon: const Icon(Icons.privacy_tip_outlined),
+          onPressed: () => LegalLinks.open(context, LegalLinks.privacyPolicy),
+        ),
+        IconButton(
+          tooltip: 'Sign out',
+          icon: const Icon(Icons.logout_rounded),
+          // Navigation to /login is handled centrally in app.dart.
+          onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+        ),
+        const SizedBox(width: 4),
+      ],
     );
   }
 }
@@ -106,42 +184,39 @@ String _formatGrade(String raw) {
   return 'Grade $trimmed';
 }
 
-class _StudentCard extends StatelessWidget {
-  const _StudentCard({required this.student});
-  final LinkedStudent student;
+class _ChildCard extends StatelessWidget {
+  const _ChildCard({required this.child});
+  final ParentChild child;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final hasPhoto = student.avatarUrl?.isNotEmpty ?? false;
+    final photo = child.avatarUrl ?? '';
     return Glass(
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ParentStudentDetailScreen(student: student),
-        ),
+        MaterialPageRoute(builder: (_) => ParentChildScreen(child: child)),
       ),
       child: Row(
         children: [
-          if (hasPhoto)
-            CircleAvatar(
-              radius: 28,
-              backgroundImage: NetworkImage(student.avatarUrl!),
-            )
+          if (photo.startsWith('/'))
+            ClipOval(child: PortalThumb(url: photo, width: 56, height: 56))
+          else if (photo.isNotEmpty)
+            CircleAvatar(radius: 28, backgroundImage: NetworkImage(photo))
           else
-            AvatarInitials(name: student.name, size: 56),
+            AvatarInitials(name: child.name, size: 56),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  student.name,
+                  child.name,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                if (student.grade?.isNotEmpty ?? false) ...[
+                if (child.courseLine.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   ToneChip(
-                    label: _formatGrade(student.grade!),
+                    label: child.courseLine,
                     tone: t.info,
                     outlined: false,
                   ),
