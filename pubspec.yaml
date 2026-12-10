@@ -1,7 +1,7 @@
 name: loay_mohamed_elearning
 description: Loay Motawie — student mobile app.
 publish_to: "none"
-version: 1.0.5+14
+version: 1.0.5+15
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -109,8 +109,9 @@ flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
   image_path: "assets/images/app_icon.png"
+  image_path_ios_dark_transparent: "assets/images/app_icon_dark.png"
   min_sdk_android: 21
-  adaptive_icon_background: "#0F1B3D"
+  adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/images/app_icon_foreground.png"
   web:
     generate: false
