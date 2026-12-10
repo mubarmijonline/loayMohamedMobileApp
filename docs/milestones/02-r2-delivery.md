@@ -32,7 +32,7 @@ every byte through the server.
 - On a phone, once the server is restarted: access.log shows `video-link`
   calls and no `drive-stream` bytes for app lessons on R2 classes.
 
-**Status.** Code and tests done 2026-12-10: app 05b2d2c, server fbf5ef12. Server half needs a
-restart of the site to go live (restart only when marking is idle). The app
+**Status.** Code and tests done 2026-12-10: app 05b2d2c, server fbf5ef12. Server half live since
+the web service restart on 2026-12-11 00:50 (marking idle). The app
 half needs a new store build; build 14 and older keep using the proxy, which
 still works.
