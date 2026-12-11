@@ -64,7 +64,8 @@ class _AuthBackdropState extends State<AuthBackdrop>
             const CustomPaint(painter: _Grid()),
             LayoutBuilder(
               builder: (context, c) => Opacity(
-                opacity: 0.16,
+                // Faint: a texture, not a second thing to read.
+                opacity: 0.07,
                 child: ColorFiltered(
                   colorFilter:
                       const ColorFilter.mode(Colors.white, BlendMode.srcIn),
@@ -86,7 +87,8 @@ class _AuthBackdropState extends State<AuthBackdrop>
               builder: (_, __) => CustomPaint(
                 painter: _Glyphs(
                   _c.value,
-                  t.onHero.withValues(alpha: widget.etched ? 0.16 : 0.10),
+                  t.onHero.withValues(alpha: widget.etched ? 0.08 : 0.10),
+                  count: widget.etched ? 8 : 14,
                 ),
               ),
             ),
@@ -99,10 +101,13 @@ class _AuthBackdropState extends State<AuthBackdrop>
 }
 
 class _Glyphs extends CustomPainter {
-  _Glyphs(this.t, this.color);
+  _Glyphs(this.t, this.color, {this.count = 14});
 
   final double t;
   final Color color;
+
+  /// How many drift at once: few, so the screen stays calm.
+  final int count;
 
   static const _marks = [
     '+',
@@ -124,7 +129,7 @@ class _Glyphs extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rnd = math.Random(7);
-    for (var i = 0; i < 22; i++) {
+    for (var i = 0; i < count; i++) {
       final x = rnd.nextDouble() * size.width;
       final speed = 0.6 + rnd.nextDouble() * 0.8;
       final phase = rnd.nextDouble();
