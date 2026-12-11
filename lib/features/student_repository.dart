@@ -139,16 +139,22 @@ class StudentRepository {
   /// problem, not a reason to fail the list.
   Future<Uint8List?> contentThumbnail(String contentId) async {
     try {
+      // The website's route through the bridge: it draws a frame from the
+      // Drive video. The app API's route has no Drive branch and only ever
+      // answered a placeholder.
       final res = await _client.dio.get<List<int>>(
-        '$_v1/student/content/$contentId/thumbnail',
+        '$_v1/web/content/$contentId/thumbnail',
         options: Options(
           responseType: ResponseType.bytes,
-          // The route 302s to Cloudflare / stored URLs for some providers.
           followRedirects: true,
         ),
       );
       final bytes = res.data;
       if (bytes == null || bytes.isEmpty) return null;
+      // The placeholder is an SVG, which Image.memory cannot draw: no
+      // picture, so the card shows its own play tile.
+      final type = res.headers.value('content-type') ?? '';
+      if (type.contains('svg')) return null;
       return Uint8List.fromList(bytes);
     } on DioException {
       return null;

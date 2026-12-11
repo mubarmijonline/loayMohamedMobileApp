@@ -97,6 +97,7 @@ flutter:
     - assets/images/loay-instructor-400.webp
     - assets/images/loay-logo-256.webp
     - assets/images/loay-logo-128.webp
+    - assets/images/loay-logo-128-dark.webp
     # Launcher/splash sources, referenced by flutter_launcher_icons and the
     # native launch screens rather than by Dart.
     - assets/images/app_icon.png

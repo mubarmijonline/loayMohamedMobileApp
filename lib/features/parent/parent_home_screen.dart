@@ -131,23 +131,12 @@ class _GlassBar extends ConsumerWidget implements PreferredSizeWidget {
                 child: fill,
               ),
             ),
-      title: Row(
+      title: const Row(
         children: [
-          // The mark is navy; on the dark bar it sits on a white tile.
-          Container(
-            padding: t.isDark ? const EdgeInsets.all(4) : EdgeInsets.zero,
-            decoration: BoxDecoration(
-              color: t.isDark ? Colors.white : null,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Image.asset(
-              'assets/images/loay-logo-128.webp',
-              height: t.isDark ? 30 : 36,
-              semanticLabel: 'Loay',
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Flexible(
+          // The website's own mark for each mode.
+          BrandMark(height: 36),
+          SizedBox(width: 10),
+          Flexible(
             child: Text('Mr. Loay Motawie', overflow: TextOverflow.ellipsis),
           ),
         ],

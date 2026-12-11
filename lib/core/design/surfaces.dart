@@ -511,3 +511,21 @@ class ToneIcon extends StatelessWidget {
         child: Icon(icon, size: size * 0.56, color: tone.fg),
       );
 }
+
+/// The Loay mark, as the website shows it: the navy mark in light mode, its
+/// own light-on-dark version in dark mode (`loay-logo-128-dark.webp`, the
+/// website's file), so it never needs a white tile behind it.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.height = 38});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        context.tokens.isDark
+            ? 'assets/images/loay-logo-128-dark.webp'
+            : 'assets/images/loay-logo-128.webp',
+        height: height,
+        semanticLabel: 'Loay',
+      );
+}

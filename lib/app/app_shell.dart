@@ -177,19 +177,8 @@ class _BrandBar extends ConsumerWidget implements PreferredSizeWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
-                // The mark is navy; on the dark bar it sits on a white tile.
-                Container(
-                  padding: t.isDark ? const EdgeInsets.all(4) : EdgeInsets.zero,
-                  decoration: BoxDecoration(
-                    color: t.isDark ? Colors.white : null,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Image.asset(
-                    'assets/images/loay-logo-128.webp',
-                    height: t.isDark ? 32 : 38,
-                    semanticLabel: 'Loay',
-                  ),
-                ),
+                // The website's own mark for each mode.
+                const BrandMark(),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

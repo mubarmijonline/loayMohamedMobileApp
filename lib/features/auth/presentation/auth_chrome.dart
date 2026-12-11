@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/assets.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
 
@@ -24,17 +23,11 @@ class AuthBrandRow extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: t.isDark ? Colors.white : t.glassSolid,
+              color: t.glassSolid,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: t.glassBorder),
             ),
-            child: Image.asset(
-              AppAssets.logoSmall,
-              height: 36,
-              semanticLabel: 'Loay',
-              errorBuilder: (_, __, ___) =>
-                  Icon(Icons.school_rounded, color: t.primary, size: 36),
-            ),
+            child: const BrandMark(height: 36),
           ),
           const SizedBox(width: 12),
           Expanded(
