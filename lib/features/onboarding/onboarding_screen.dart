@@ -185,6 +185,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final last = _page == _pages.length - 1;
     return Scaffold(
       body: AuthBackdrop(
+        etched: true,
         child: SafeArea(
           child: Column(
             children: [
@@ -193,15 +194,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(5),
+                      padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: t.shadow2,
                       ),
                       child:
-                          const BrandIntro(size: 34, colors: LogoColors.light),
+                          const BrandIntro(size: 40, colors: LogoColors.light),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Mr. Loay Motawie',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleMedium?.copyWith(
+                              color: t.onHero,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            'IGCSE • CNISE Mathematics',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                text.bodySmall?.copyWith(color: t.onHeroMuted),
+                          ),
+                        ],
+                      ),
+                    ),
                     AnimatedOpacity(
                       opacity: last ? 0 : 1,
                       duration: const Duration(milliseconds: 200),
@@ -354,16 +380,20 @@ class _PageViewState extends State<_PageView>
                         ),
                       );
                     },
-                    child: Container(
-                      width: 168,
-                      height: 168,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: t.shadow2,
+                    child: _Orbit(
+                      symbols: _symbols[widget.index % _symbols.length],
+                      spin: still ? null : _float,
+                      child: Container(
+                        width: 168,
+                        height: 168,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: t.shadow2,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(widget.page.icon, size: 78, color: _navy),
                       ),
-                      alignment: Alignment.center,
-                      child: Icon(widget.page.icon, size: 78, color: _navy),
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -426,6 +456,91 @@ class _PageViewState extends State<_PageView>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The maths that circles each page's picture: Loay's subject, in his
+/// colours.
+const _symbols = [
+  ['π', 'x²', 'Σ', '√x'],
+  ['∫', 'θ', 'Δ', '÷'],
+  ['dy/dx', 'π', '∞', 'x²'],
+  ['√x', 'Σ', 'θ', '='],
+  ['a²+b²', '×', '∫', 'Δ'],
+  ['π', '∞', 'dy/dx', '√x'],
+];
+
+/// Four symbols on pills, turning slowly round [child] and staying upright.
+/// Still when the phone asks for less motion ([spin] null).
+class _Orbit extends StatelessWidget {
+  const _Orbit({required this.symbols, required this.child, this.spin});
+
+  final List<String> symbols;
+  final Widget child;
+  final Animation<double>? spin;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    const size = 290.0;
+    const radius = 122.0;
+    Widget orbit(double turn) => Stack(
+          alignment: Alignment.center,
+          children: [
+            // A faint ring the symbols ride on.
+            Container(
+              width: radius * 2,
+              height: radius * 2,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+              ),
+            ),
+            child,
+            for (var i = 0; i < symbols.length; i++)
+              Transform.translate(
+                offset: Offset(
+                  math.cos(turn + i * math.pi / 2) * radius,
+                  math.sin(turn + i * math.pi / 2) * radius,
+                ),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: i.isEven ? Colors.white : const Color(0xFF1074D2),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    symbols[i],
+                    style: text.titleMedium?.copyWith(
+                      fontFamily: 'GoogleSans',
+                      fontWeight: FontWeight.w700,
+                      color: i.isEven ? _navy : Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+    final s = spin;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: s == null
+          ? orbit(-math.pi / 4)
+          : AnimatedBuilder(
+              animation: s,
+              // A quarter turn each time the disc bobs: slow and calm.
+              builder: (_, __) => orbit(-math.pi / 4 + s.value * math.pi / 2),
+            ),
     );
   }
 }
