@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Launch screen: the website's hero navy (dark: values-night). -->
+    <color name="launch_background">#163963</color>
 </resources>

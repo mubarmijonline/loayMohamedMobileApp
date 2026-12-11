@@ -58,13 +58,15 @@ final class AppSwitcherCover {
         guard cover == nil else { return }
         let view = UIView(frame: window.bounds)
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        // Match the brand navy used by the launch screen so the card reads as
-        // the app, not as a crash.
-        view.backgroundColor = UIColor(
-            red: 0x0F / 255.0, green: 0x1B / 255.0, blue: 0x3D / 255.0, alpha: 1
+        // The launch screen's navy (LaunchBackground: the website's hero navy,
+        // with its dark-mode shade) so the card reads as the app, not a crash.
+        view.backgroundColor = UIColor(named: "LaunchBackground") ?? UIColor(
+            red: 0x16 / 255.0, green: 0x39 / 255.0, blue: 0x63 / 255.0, alpha: 1
         )
 
-        if let icon = UIImage(named: "AppIcon") ?? UIImage(named: "LaunchImage") {
+        // The website's mark (BrandMark). "AppIcon" cannot be loaded by name,
+        // which is why this used to fall back to the old launch artwork.
+        if let icon = UIImage(named: "BrandMark") {
             let imageView = UIImageView(image: icon)
             imageView.contentMode = .scaleAspectFit
             imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -72,8 +74,8 @@ final class AppSwitcherCover {
             NSLayoutConstraint.activate([
                 imageView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
                 imageView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-                imageView.widthAnchor.constraint(equalToConstant: 96),
-                imageView.heightAnchor.constraint(equalToConstant: 96),
+                imageView.widthAnchor.constraint(equalToConstant: 120),
+                imageView.heightAnchor.constraint(equalToConstant: 120),
             ])
         }
 
