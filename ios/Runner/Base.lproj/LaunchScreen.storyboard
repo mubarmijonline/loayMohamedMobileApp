@@ -1,29 +1,57 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="12121" systemVersion="16G29" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22155" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
     <dependencies>
         <deployment identifier="iOS"/>
-        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="12089"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="22131"/>
         <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
         <!--View Controller-->
         <scene sceneID="EHf-IW-A2E">
             <objects>
                 <viewController id="01J-lp-oVM" sceneMemberID="viewController">
-                    <layoutGuides>
-                        <viewControllerLayoutGuide type="top" id="Ydg-fD-yQy"/>
-                        <viewControllerLayoutGuide type="bottom" id="xbc-2k-c8Z"/>
-                    </layoutGuides>
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleToFill" image="LaunchGradient" translatesAutoresizingMaskIntoConstraints="NO" id="Grd-wa-001">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                            </imageView>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchPortrait" translatesAutoresizingMaskIntoConstraints="NO" id="Prt-lo-001">
+                                <rect key="frame" x="0.0" y="357.83999999999997" width="393" height="494.16000000000003"/>
+                            </imageView>
+                            <view hidden="YES" userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="Spc-hd-001" userLabel="Header offset">
+                                <rect key="frame" x="0.0" y="59" width="393" height="106.13"/>
+                                <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                            </view>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchHeader" translatesAutoresizingMaskIntoConstraints="NO" id="Hdr-im-001">
+                                <rect key="frame" x="98.33" y="165.13" width="196.34" height="189"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="196.34" id="Hdr-cw-001"/>
+                                    <constraint firstAttribute="height" constant="189" id="Hdr-ch-001"/>
+                                </constraints>
                             </imageView>
                         </subviews>
+                        <viewLayoutGuide key="safeArea" id="Sfa-gd-001"/>
                         <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>
-                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
-                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>
+                            <constraint firstItem="Grd-wa-001" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="Grd-ct-001"/>
+                            <constraint firstItem="Grd-wa-001" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="Grd-ct-002"/>
+                            <constraint firstItem="Grd-wa-001" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="Grd-ct-003"/>
+                            <constraint firstItem="Grd-wa-001" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="Grd-ct-004"/>
+                            <constraint firstItem="Prt-lo-001" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="Prt-ct-001"/>
+                            <constraint firstItem="Prt-lo-001" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="Prt-ct-002"/>
+                            <constraint firstItem="Prt-lo-001" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="Prt-ct-003"/>
+                            <constraint firstItem="Prt-lo-001" firstAttribute="height" secondItem="Ze5-6b-2t3" secondAttribute="height" multiplier="0.58" id="Prt-ct-004"/>
+                            <constraint firstItem="Spc-hd-001" firstAttribute="top" secondItem="Sfa-gd-001" secondAttribute="top" id="Spc-ct-001"/>
+                            <constraint firstItem="Spc-hd-001" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="Spc-ct-002"/>
+                            <constraint firstItem="Spc-hd-001" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="Spc-ct-003"/>
+                            <constraint firstItem="Spc-hd-001" firstAttribute="height" secondItem="Sfa-gd-001" secondAttribute="height" multiplier="0.19" constant="-35.91" id="Spc-ct-004"/>
+                            <constraint firstItem="Hdr-im-001" firstAttribute="top" secondItem="Spc-hd-001" secondAttribute="bottom" id="Hdr-ct-001"/>
+                            <constraint firstItem="Hdr-im-001" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="Hdr-ct-002"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -33,7 +61,9 @@
         </scene>
     </scenes>
     <resources>
-        <image name="LaunchImage" width="300" height="300"/>
+        <image name="LaunchGradient" width="130" height="281"/>
+        <image name="LaunchHeader" width="196.33332824707031" height="189"/>
+        <image name="LaunchPortrait" width="733" height="1193"/>
         <namedColor name="LaunchBackground">
             <color red="0.086274509803921567" green="0.22352941176470589" blue="0.38823529411764707" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

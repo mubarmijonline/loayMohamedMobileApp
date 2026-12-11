@@ -11,8 +11,9 @@ import 'package:flutter/material.dart';
 /// * [BrandLoader]: the app's waiting sign in place of a spinning circle.
 ///   The smile draws itself and wipes away, the plus turns a quarter, the
 ///   minus blinks.
-/// * [BrandIntro]: the first screen. The parts arrive one after another,
-///   LOAY writes itself out, then the mark keeps breathing as the loader.
+/// * [BrandIntro]: the first screen. From the finished logo (the launch
+///   image) the plus pops and turns and the minus winks, then the mark keeps
+///   breathing while the app loads.
 class LogoColors {
   const LogoColors({
     required this.plus,
@@ -291,23 +292,22 @@ class _BrandLoaderState extends State<BrandLoader>
   }
 }
 
-/// One frame of the opening: parts arrive, then LOAY is written. [t] 0..1.
+/// One frame of the opening, [t] 0..1. It starts from the finished logo,
+/// as the iOS launch image shows it, so the handover does not jump: the plus
+/// pops and turns a quarter, the minus winks twice, nothing disappears.
 LogoFrame introFrame(double t) {
   double span(double a, double b) => ((t - a) / (b - a)).clamp(0.0, 1.0);
-  final plus = Curves.elasticOut.transform(span(0.0, 0.42));
-  final minusIn = Curves.easeOutBack.transform(span(0.16, 0.42));
-  final smile = Curves.easeInOutCubic.transform(span(0.3, 0.68));
+  double wink(double a, double b) => 1 - 0.85 * math.sin(span(a, b) * math.pi);
+  final pop = math.sin(span(0.05, 0.5) * math.pi);
   return LogoFrame(
-    plusScale: plus,
-    plusTurn: -0.25 * (1 - Curves.easeOut.transform(span(0.0, 0.42))),
-    minusScaleX: minusIn,
-    minusScaleY: minusIn == 0 ? 0 : 1,
-    smileTo: smile,
-    text: Curves.easeInOut.transform(span(0.6, 1.0)),
+    plusScale: 1 + 0.18 * pop,
+    plusTurn: 0.25 * Curves.easeInOutBack.transform(span(0.05, 0.55)),
+    minusScaleY: math.min(wink(0.45, 0.62), wink(0.68, 0.85)),
+    text: 1,
   );
 }
 
-/// The opening mark: assembles once, then waits with a slow breath (the
+/// The opening mark: says hello once, then waits with a slow breath (the
 /// minus blinks now and then), LOAY staying written.
 class BrandIntro extends StatefulWidget {
   const BrandIntro({super.key, this.size = 120, this.colors});

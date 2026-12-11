@@ -46,3 +46,14 @@ test` passes.
 
 **Status.** Built 2026-12-11 on `feat/website-parity`; not yet tried on a
 device.
+
+**Launch screen with the photo (asked 2026-12-11).** The iOS launch screen
+is now the splash drawn as images: LaunchGradient, LaunchPortrait and
+LaunchHeader (made from the app's own `SplashHeader` by
+test/tool/launch_assets_test.dart, put in Assets.xcassets by
+scripts/launch_assets.py), laid out by LaunchScreen.storyboard with the
+splash's own numbers (portrait 58% of the height, header at Alignment y
+-0.62 in the safe area). The splash no longer fades or slides in, and its
+logo starts finished and says hello (plus turns, minus winks) instead of
+assembling, so the handover from the launch image does not jump. Rerun both
+steps if the splash header, name or gradient changes.
