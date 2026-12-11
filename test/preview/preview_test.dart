@@ -504,6 +504,26 @@ void main() {
         const OnboardingScreen(parent: false, initialPage: 4),
     'onboarding-parent-0': () =>
         const OnboardingScreen(parent: true, initialPage: 0),
+    'onboarding-parent-ar-0': () => const OnboardingScreen(
+          parent: true,
+          initialPage: 0,
+          arabic: true,
+        ),
+    'onboarding-parent-ar-1': () => const OnboardingScreen(
+          parent: true,
+          initialPage: 1,
+          arabic: true,
+        ),
+    'onboarding-parent-ar-2': () => const OnboardingScreen(
+          parent: true,
+          initialPage: 2,
+          arabic: true,
+        ),
+    'onboarding-parent-ar-3': () => const OnboardingScreen(
+          parent: true,
+          initialPage: 3,
+          arabic: true,
+        ),
     'onboarding-parent-1': () =>
         const OnboardingScreen(parent: true, initialPage: 1),
     'onboarding-parent-2': () =>

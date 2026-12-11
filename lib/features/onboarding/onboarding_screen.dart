@@ -37,10 +37,15 @@ const _amber = Color(0xFFE59A12);
 enum _Scene { welcome, video, scan, marked, alerts, child, attendance, reports }
 
 class _Page {
-  const _Page(this.scene, this.title, this.body);
+  const _Page(this.scene, this.title, this.body, {this.titleAr, this.bodyAr});
   final _Scene scene;
   final String title;
   final String body;
+
+  /// The parent tour's Arabic, in the polite Egyptian the website's
+  /// messages to parents use.
+  final String? titleAr;
+  final String? bodyAr;
 }
 
 const _student = [
@@ -76,21 +81,29 @@ const _parent = [
     _Scene.welcome,
     'Follow your child with Mr. Loay',
     'Marks, homework and attendance, as soon as they happen.',
+    titleAr: 'أهلاً بحضرتك مع مستر لؤي',
+    bodyAr: 'الدرجات والواجبات والحضور، أول بأول.',
   ),
   _Page(
     _Scene.child,
     'Your child at a glance',
     'Their courses, latest mark and what is due, on one page.',
+    titleAr: 'مستوى أولادك قدام حضرتك',
+    bodyAr: 'الكورسات، وآخر درجة، والمطلوب منهم، كله في صفحة واحدة.',
   ),
   _Page(
     _Scene.attendance,
     'Every lesson accounted for',
     'Present, late or absent. You can tell us about an absence.',
+    titleAr: 'كل حصة متسجلة',
+    bodyAr: 'حاضر أو متأخر أو غايب، وحضرتك تقدر تبلغنا بأي غياب.',
   ),
   _Page(
     _Scene.reports,
     'Reports and news',
     'Download progress reports, and get a notification when there is news.',
+    titleAr: 'التقارير والأخبار',
+    bodyAr: 'حمّل تقارير المستوى، وهيوصل لحضرتك إشعار أول ما يكون فيه جديد.',
   ),
 ];
 
@@ -99,9 +112,13 @@ class OnboardingScreen extends ConsumerStatefulWidget {
     super.key,
     required this.parent,
     this.initialPage = 0,
+    this.arabic,
   });
 
   final bool parent;
+
+  /// The parent tour's language; by default the phone's (previews set it).
+  final bool? arabic;
 
   /// Previews open on a given page.
   final int initialPage;
@@ -113,6 +130,15 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   late final _pager = PageController(initialPage: widget.initialPage);
   late int _page = widget.initialPage;
+
+  /// Parents only: Arabic when the phone is in Arabic, switchable at the top.
+  late bool _ar = widget.parent &&
+      (widget.arabic ??
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
+              'ar');
+
+  /// Swipes run the other way in Arabic; the depth effects follow.
+  double get _dir => _ar ? -1 : 1;
 
   List<_Page> get _pages => widget.parent ? _parent : _student;
   bool get _last => _page == _pages.length - 1;
@@ -153,49 +179,59 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final text = Theme.of(context).textTheme;
-    return Scaffold(
-      body: MathsBackdrop(
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
-                    child: Row(
-                      children: [
-                        const BrandIntro(size: 30),
-                        const SizedBox(width: 10),
-                        Text(
-                          'Loay Motawie',
-                          style: text.titleSmall?.copyWith(
-                            color: t.text,
-                            fontWeight: FontWeight.w600,
+    return Directionality(
+      textDirection: _ar ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        body: MathsBackdrop(
+          child: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+                      child: Row(
+                        children: [
+                          const BrandIntro(size: 30),
+                          const SizedBox(width: 10),
+                          Text(
+                            _ar ? 'لؤي مطاوع' : 'Loay Motawie',
+                            style: text.titleSmall?.copyWith(
+                              color: t.text,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const Spacer(),
-                        AnimatedOpacity(
-                          opacity: _last ? 0 : 1,
-                          duration: const Duration(milliseconds: 200),
-                          child: TextButton(
-                            onPressed: _last ? null : _finish,
-                            child: const Text('Skip'),
+                          const Spacer(),
+                          if (widget.parent)
+                            TextButton.icon(
+                              onPressed: () => setState(() => _ar = !_ar),
+                              icon:
+                                  const Icon(Icons.translate_rounded, size: 18),
+                              label: Text(_ar ? 'English' : 'عربي'),
+                            ),
+                          AnimatedOpacity(
+                            opacity: _last ? 0 : 1,
+                            duration: const Duration(milliseconds: 200),
+                            child: TextButton(
+                              onPressed: _last ? null : _finish,
+                              child: Text(_ar ? 'تخطي' : 'Skip'),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: PageView.builder(
-                      controller: _pager,
-                      itemCount: _pages.length,
-                      onPageChanged: (i) => setState(() => _page = i),
-                      itemBuilder: (_, i) => _pageAt(context, i),
+                    Expanded(
+                      child: PageView.builder(
+                        controller: _pager,
+                        itemCount: _pages.length,
+                        onPageChanged: (i) => setState(() => _page = i),
+                        itemBuilder: (_, i) => _pageAt(context, i),
+                      ),
                     ),
-                  ),
-                  _controls(context),
-                ],
+                    _controls(context),
+                  ],
+                ),
               ),
             ),
           ),
@@ -227,33 +263,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     width: double.infinity,
                     child: _Stage(
                       // The piece inside drifts against the swipe: depth.
-                      shift: o * 40,
+                      shift: o * 40 * _dir,
                       child: _scene(page.scene, active: i == _page),
                     ),
                   ),
                   const SizedBox(height: 24),
                   // The words follow a little behind the card.
                   Transform.translate(
-                    offset: Offset(o * 70, 0),
+                    offset: Offset(o * 70 * _dir, 0),
                     child: Opacity(
                       opacity: (1 - o.abs() * 1.6).clamp(0.0, 1.0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            page.title,
+                            _ar ? page.titleAr ?? page.title : page.title,
                             style: text.headlineSmall?.copyWith(
                               color: t.text,
-                              fontWeight: FontWeight.w500,
-                              height: 1.2,
+                              fontWeight:
+                                  _ar ? FontWeight.w700 : FontWeight.w500,
+                              height: _ar ? 1.4 : 1.2,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            page.body,
+                            _ar ? page.bodyAr ?? page.body : page.body,
                             style: text.bodyLarge?.copyWith(
                               color: t.textSecondary,
-                              height: 1.45,
+                              height: _ar ? 1.6 : 1.45,
                             ),
                           ),
                         ],
@@ -270,14 +307,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Widget _scene(_Scene s, {required bool active}) => switch (s) {
-        _Scene.welcome => _Welcome(active: active, parent: widget.parent),
+        _Scene.welcome =>
+          _Welcome(active: active, parent: widget.parent, ar: _ar),
         _Scene.video => _VideoScene(active: active),
         _Scene.scan => _ScanScene(active: active),
         _Scene.marked => _MarkedScene(active: active),
         _Scene.alerts => _AlertsScene(active: active),
-        _Scene.child => _ChildScene(active: active),
-        _Scene.attendance => _AttendanceScene(active: active),
-        _Scene.reports => _ReportsScene(active: active),
+        _Scene.child => _ChildScene(active: active, ar: _ar),
+        _Scene.attendance => _AttendanceScene(active: active, ar: _ar),
+        _Scene.reports => _ReportsScene(active: active, ar: _ar),
       };
 
   /// Dots on the left, the button on the right; on the last page the
@@ -329,8 +367,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   duration: const Duration(milliseconds: 200),
                   child: Text(
                     _last
-                        ? (widget.parent ? 'Get started' : 'Start learning')
-                        : 'Next',
+                        ? (widget.parent
+                            ? (_ar ? 'يلا نبدأ' : 'Get started')
+                            : 'Start learning')
+                        : (_ar ? 'التالي' : 'Next'),
                     key: ValueKey(_last),
                     maxLines: 1,
                   ),
@@ -521,10 +561,15 @@ const _strong = TextStyle(
 
 /// Mr. Loay, the plus and minus of his logo around him, his name on a card.
 class _Welcome extends StatelessWidget {
-  const _Welcome({required this.active, required this.parent});
+  const _Welcome({
+    required this.active,
+    required this.parent,
+    this.ar = false,
+  });
 
   final bool active;
   final bool parent;
+  final bool ar;
 
   @override
   Widget build(BuildContext context) => _Play(
@@ -535,11 +580,13 @@ class _Welcome extends StatelessWidget {
           final plus = _seg(v, 0.3, 0.75, Curves.elasticOut);
           final minus = _seg(v, 0.42, 0.87, Curves.elasticOut);
           final name = _seg(v, 0.55, 1);
+          // Mirrored in Arabic: the photo on the left, the name on the right.
+          final dir = ar ? -1.0 : 1.0;
           return Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned(
-                right: 10,
+              PositionedDirectional(
+                end: 10,
                 bottom: -14,
                 height: 270,
                 child: _rise(
@@ -552,41 +599,46 @@ class _Welcome extends StatelessWidget {
                   by: 40,
                 ),
               ),
-              Positioned(
-                left: 34,
+              PositionedDirectional(
+                start: 34,
                 top: 26,
                 child: Transform.scale(
                   scale: plus,
                   child: const _Mark(plus: true),
                 ),
               ),
-              Positioned(
-                left: 98,
+              PositionedDirectional(
+                start: 98,
                 top: 70,
                 child: Transform.scale(
                   scale: minus,
                   child: const _Mark(plus: false),
                 ),
               ),
-              Positioned(
-                left: 0,
+              PositionedDirectional(
+                start: 0,
                 bottom: 18,
                 child: Opacity(
                   opacity: name,
                   child: Transform.translate(
-                    offset: Offset((1 - name) * -30, 0),
+                    offset: Offset((1 - name) * -30 * dir, 0),
                     child: _card(
                       padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('Mr. Loay Motawie', style: _strong),
+                          Text(
+                            ar ? 'مستر لؤي مطاوع' : 'Mr. Loay Motawie',
+                            style: _strong,
+                          ),
                           const SizedBox(height: 3),
                           Text(
-                            parent
-                                ? 'Your child\'s maths teacher'
-                                : 'IGCSE and CNISE Maths',
+                            ar
+                                ? 'مدرس الرياضيات'
+                                : parent
+                                    ? 'Your child\'s maths teacher'
+                                    : 'IGCSE and CNISE Maths',
                             style: _small,
                           ),
                         ],
@@ -1296,9 +1348,10 @@ class _AlertsScene extends StatelessWidget {
 // -- Parent scenes: plain, a gentle rise --------------------------------------
 
 class _ChildScene extends StatelessWidget {
-  const _ChildScene({required this.active});
+  const _ChildScene({required this.active, this.ar = false});
 
   final bool active;
+  final bool ar;
 
   @override
   Widget build(BuildContext context) => _Play(
@@ -1324,21 +1377,26 @@ class _ChildScene extends StatelessWidget {
                           shape: BoxShape.circle,
                         ),
                         alignment: Alignment.center,
-                        child: const Text(
-                          'SA',
-                          style: TextStyle(
+                        child: Text(
+                          ar ? 'س' : 'SA',
+                          style: const TextStyle(
                             color: _blue,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                       const SizedBox(width: 10),
-                      const Column(
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Salma', style: _strong),
-                          SizedBox(height: 2),
-                          Text('IGCSE Maths, Year 10', style: _small),
+                          Text(ar ? 'سلمى' : 'Salma', style: _strong),
+                          const SizedBox(height: 2),
+                          Text(
+                            ar
+                                ? 'رياضيات IGCSE، سنة 10'
+                                : 'IGCSE Maths, Year 10',
+                            style: _small,
+                          ),
                         ],
                       ),
                     ],
@@ -1346,19 +1404,29 @@ class _ChildScene extends StatelessWidget {
                   const SizedBox(height: 14),
                   const Divider(height: 1, color: _rule),
                   const SizedBox(height: 12),
-                  const Row(
+                  Row(
                     children: [
-                      Expanded(child: Text('Latest exam', style: _small)),
-                      Text('34/40', style: _strong),
-                      SizedBox(width: 8),
-                      _Pill('A', _green),
+                      Expanded(
+                        child: Text(
+                          ar ? 'آخر امتحان' : 'Latest exam',
+                          style: _small,
+                        ),
+                      ),
+                      const Text('34/40', style: _strong),
+                      const SizedBox(width: 8),
+                      const _Pill('A', _green),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  const Row(
+                  Row(
                     children: [
-                      Expanded(child: Text('Next homework', style: _small)),
-                      Text('Thursday', style: _strong),
+                      Expanded(
+                        child: Text(
+                          ar ? 'الواجب الجاي' : 'Next homework',
+                          style: _small,
+                        ),
+                      ),
+                      Text(ar ? 'الخميس' : 'Thursday', style: _strong),
                     ],
                   ),
                 ],
@@ -1370,16 +1438,17 @@ class _ChildScene extends StatelessWidget {
 }
 
 class _AttendanceScene extends StatelessWidget {
-  const _AttendanceScene({required this.active});
+  const _AttendanceScene({required this.active, this.ar = false});
 
   final bool active;
+  final bool ar;
 
   static const _week = [
-    ('Sat', _green, Icons.check_rounded),
-    ('Sun', _green, Icons.check_rounded),
-    ('Mon', _amber, Icons.schedule_rounded),
-    ('Tue', _green, Icons.check_rounded),
-    ('Wed', _redPen, Icons.close_rounded),
+    ('Sat', 'سبت', _green, Icons.check_rounded),
+    ('Sun', 'حد', _green, Icons.check_rounded),
+    ('Mon', 'اتنين', _amber, Icons.schedule_rounded),
+    ('Tue', 'تلات', _green, Icons.check_rounded),
+    ('Wed', 'أربع', _redPen, Icons.close_rounded),
   ];
 
   @override
@@ -1396,7 +1465,7 @@ class _AttendanceScene extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('This week', style: _strong),
+                  Text(ar ? 'الأسبوع ده' : 'This week', style: _strong),
                   const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1410,30 +1479,33 @@ class _AttendanceScene extends StatelessWidget {
                                 width: 34,
                                 height: 34,
                                 decoration: BoxDecoration(
-                                  color: _week[i].$2.withValues(alpha: 0.13),
+                                  color: _week[i].$3.withValues(alpha: 0.13),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
-                                  _week[i].$3,
+                                  _week[i].$4,
                                   size: 18,
-                                  color: _week[i].$2,
+                                  color: _week[i].$3,
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              Text(_week[i].$1, style: _small),
+                              Text(
+                                ar ? _week[i].$2 : _week[i].$1,
+                                style: _small,
+                              ),
                             ],
                           ),
                         ),
                     ],
                   ),
                   const SizedBox(height: 14),
-                  const Row(
+                  Row(
                     children: [
-                      _Pill('3 present', _green),
-                      SizedBox(width: 6),
-                      _Pill('1 late', _amber),
-                      SizedBox(width: 6),
-                      _Pill('1 absent', _redPen),
+                      _Pill(ar ? '3 حضور' : '3 present', _green),
+                      const SizedBox(width: 6),
+                      _Pill(ar ? '1 تأخير' : '1 late', _amber),
+                      const SizedBox(width: 6),
+                      _Pill(ar ? '1 غياب' : '1 absent', _redPen),
                     ],
                   ),
                 ],
@@ -1445,9 +1517,10 @@ class _AttendanceScene extends StatelessWidget {
 }
 
 class _ReportsScene extends StatelessWidget {
-  const _ReportsScene({required this.active});
+  const _ReportsScene({required this.active, this.ar = false});
 
   final bool active;
+  final bool ar;
 
   @override
   Widget build(BuildContext context) => _Play(
@@ -1477,13 +1550,16 @@ class _ReportsScene extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Progress report', style: _strong),
-                          SizedBox(height: 2),
-                          Text('Term 1', style: _small),
+                          Text(
+                            ar ? 'تقرير المستوى' : 'Progress report',
+                            style: _strong,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(ar ? 'الترم الأول' : 'Term 1', style: _small),
                         ],
                       ),
                     ),
@@ -1514,17 +1590,23 @@ class _ReportsScene extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Exam 3 marked', style: _strong),
-                          SizedBox(height: 2),
-                          Text('Salma scored 34/40', style: _small),
+                          Text(
+                            ar ? 'اتصحح امتحان 3' : 'Exam 3 marked',
+                            style: _strong,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ar ? 'سلمى جابت 34/40' : 'Salma scored 34/40',
+                            style: _small,
+                          ),
                         ],
                       ),
                     ),
-                    const Text('now', style: _small),
+                    Text(ar ? 'دلوقتي' : 'now', style: _small),
                   ],
                 ),
               ),
