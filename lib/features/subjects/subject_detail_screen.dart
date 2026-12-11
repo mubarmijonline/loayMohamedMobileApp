@@ -19,6 +19,7 @@ import '../library/classified_section.dart';
 import '../library/library_repository.dart';
 import '../library/past_papers_screen.dart';
 import '../library/session_pdfs_screen.dart';
+import '../../core/design/brand_loader.dart';
 
 enum _Part { videos, pdfs, pastPapers, classified, homework, exams }
 
@@ -337,7 +338,7 @@ class _NotEnrolledNoticeState extends ConsumerState<_NotEnrolledNotice> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BrandLoader(),
                     )
                   : const Icon(Icons.person_add_alt_1_rounded, size: 18),
               label: const Text('Ask to join'),

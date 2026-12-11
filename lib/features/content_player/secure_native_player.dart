@@ -12,6 +12,7 @@ import '../_shared/models.dart';
 import 'player_seek.dart';
 import 'r2_playback.dart';
 import 'watermark_layer.dart';
+import '../../core/design/brand_loader.dart';
 
 /// Native player for Drive content.
 ///
@@ -1296,7 +1297,7 @@ class _Spinner extends StatelessWidget {
         child: SizedBox(
           width: 44,
           height: 44,
-          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
+          child: BrandLoader(color: Colors.white),
         ),
       );
 }
@@ -1314,10 +1315,7 @@ class _LoadingIndicator extends StatelessWidget {
               SizedBox(
                 width: 38,
                 height: 38,
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                  strokeWidth: 2.6,
-                ),
+                child: BrandLoader(color: Colors.white),
               ),
               SizedBox(height: 14),
               Text(

@@ -12,6 +12,7 @@ import '../../../core/error/failures.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'widgets.dart';
+import '../../../core/design/brand_loader.dart';
 
 const _reasons = [
   ('illness', 'Illness'),
@@ -566,7 +567,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: BrandLoader(),
                     )
                   : const Text('Send'),
             ),

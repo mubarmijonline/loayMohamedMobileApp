@@ -8,6 +8,7 @@ import '../../../core/design/app_back_button.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
 import 'auth_controller.dart';
+import '../../../core/design/brand_loader.dart';
 
 /// Step 2 of parent passwordless login.
 ///
@@ -224,9 +225,7 @@ class _ParentOtpScreenState extends ConsumerState<ParentOtpScreen> {
                                 ? const SizedBox(
                                     width: 22,
                                     height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.4,
-                                    ),
+                                    child: BrandLoader(),
                                   )
                                 : const Text('Verify & Continue'),
                           ),

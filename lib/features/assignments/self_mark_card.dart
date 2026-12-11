@@ -7,6 +7,7 @@ import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../_shared/models.dart';
 import 'assignment_web.dart';
+import '../../core/design/brand_loader.dart';
 
 /// "Mark my paper": a student marks their own homework against the mark
 /// scheme, once, or again when the teacher approves another attempt
@@ -181,7 +182,7 @@ class _SelfMarkCardState extends ConsumerState<SelfMarkCard> {
                 SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                  child: BrandLoader(),
                 ),
                 SizedBox(width: 12),
                 Expanded(

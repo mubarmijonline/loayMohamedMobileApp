@@ -11,6 +11,7 @@ import '../../core/security/capture_event.dart';
 import '../../core/security/screen_guard.dart';
 import '../_shared/models.dart';
 import 'watermark_layer.dart';
+import '../../core/design/brand_loader.dart';
 
 /// The one player widget, used by all three providers.
 ///
@@ -515,7 +516,7 @@ class _SecureWebPlayerState extends State<SecureWebPlayer>
 
               if (_loading)
                 const Center(
-                  child: CircularProgressIndicator(color: Colors.white70),
+                  child: BrandLoader(color: Colors.white),
                 ),
 
               if (_failed) _PlayerError(authWall: _blockedByAuthWall),

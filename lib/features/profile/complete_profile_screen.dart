@@ -14,6 +14,7 @@ import '../../core/utils/country_phone_field.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../../app/app_shell.dart';
 import '../providers.dart' as student_providers;
+import '../../core/design/brand_loader.dart';
 
 class CompleteProfileScreen extends ConsumerStatefulWidget {
   const CompleteProfileScreen({super.key});
@@ -337,9 +338,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                                 ? const SizedBox(
                                     width: 22,
                                     height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.3,
-                                    ),
+                                    child: BrandLoader(),
                                   )
                                 : const Text('Save Profile'),
                           ),

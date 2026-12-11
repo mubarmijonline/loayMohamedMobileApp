@@ -15,6 +15,7 @@ import '../auth/presentation/auth_controller.dart';
 import 'player_seek.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
+import '../../core/design/brand_loader.dart';
 
 /// A classified book's question clip, as the website's `/q/<code>` page
 /// describes it (services/qr_videos.describe): the paper, the question, its
@@ -175,7 +176,7 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
     if (auth == null) {
       return const ColoredBox(
         color: Colors.black,
-        child: Center(child: CircularProgressIndicator(color: Colors.white70)),
+        child: Center(child: BrandLoader(color: Colors.white)),
       );
     }
     final origin = Uri.parse(AppEnv.I.apiBaseUrl);
@@ -279,7 +280,7 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
           loading: () => _Shell(
             title: widget.title ?? 'Question video',
             child: const Center(
-              child: CircularProgressIndicator(color: Colors.white70),
+              child: BrandLoader(color: Colors.white),
             ),
           ),
           error: (e, _) => _Shell(

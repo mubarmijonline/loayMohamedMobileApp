@@ -13,6 +13,7 @@ import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import 'library_models.dart';
 import 'library_repository.dart';
+import '../../core/design/brand_loader.dart';
 
 /// Session PDFs, as the website's page: every handout of the student's
 /// courses, a section per course, a folder per topic, numbered within it,
@@ -366,10 +367,7 @@ class _PdfCover extends ConsumerWidget {
               child: SizedBox(
                 width: 26,
                 height: 26,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  color: Colors.white,
-                ),
+                child: BrandLoader(color: Colors.white),
               ),
             ),
           ),

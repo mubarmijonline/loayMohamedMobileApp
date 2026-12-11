@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../core/assets.dart';
+import '../../../core/design/brand_loader.dart';
 import '../../../core/design/tokens.dart';
 
 /// Brand splash, shown while the session is resolved.
@@ -54,22 +55,18 @@ class SplashScreen extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: t.shadow2,
                         ),
-                        child: Image.asset(
-                          AppAssets.logo,
-                          width: 76,
-                          filterQuality: FilterQuality.high,
-                          semanticLabel: 'Loay',
-                          errorBuilder: (_, __, ___) => Icon(
-                            Icons.school_rounded,
-                            size: 64,
-                            color: t.primary,
-                          ),
+                        // The logo assembles itself: plus, minus, smile,
+                        // then LOAY written out; it keeps breathing while
+                        // the session is resolved, so no spinner is needed.
+                        child: const BrandIntro(
+                          size: 96,
+                          colors: LogoColors.light,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -87,15 +84,6 @@ class SplashScreen extends StatelessWidget {
                             .textTheme
                             .bodyLarge
                             ?.copyWith(color: t.onHeroMuted),
-                      ),
-                      const SizedBox(height: 22),
-                      SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
-                          color: t.onHero,
-                        ),
                       ),
                     ],
                   ).animate().fadeIn(duration: 350.ms),

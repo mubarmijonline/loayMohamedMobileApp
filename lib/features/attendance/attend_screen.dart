@@ -9,6 +9,7 @@ import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import 'checkin.dart';
+import '../../core/design/brand_loader.dart';
 
 /// The page a scanned attendance code opens, as the website's `/attend`.
 ///
@@ -161,7 +162,7 @@ class _Entry extends ConsumerWidget {
           Text(heading, style: text.headlineSmall, textAlign: TextAlign.center),
           if (hasToken && busy && error == null) ...[
             const SizedBox(height: 20),
-            const CircularProgressIndicator(),
+            const BrandLoader(),
           ],
           if (error != null) ...[
             const SizedBox(height: 16),
@@ -191,10 +192,22 @@ class _Entry extends ConsumerWidget {
                 style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: 260,
+              child: FilledButton.icon(
+                key: const Key('attend-scan'),
+                onPressed: busy
+                    ? null
+                    : () => Navigator.of(context).pushReplacementNamed('/scan'),
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+                label: const Text('Scan the QR code'),
+              ),
+            ),
+            const SizedBox(height: 16),
             const MutedText(
-              "Your teacher's screen shows a six-character code under the "
-              'QR. Type it here.',
+              "Or type the six-character code under the QR on your teacher's "
+              'screen.',
               maxLines: 3,
             ),
             const SizedBox(height: 18),
@@ -237,8 +250,7 @@ class _Entry extends ConsumerWidget {
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
+                                child: BrandLoader(),
                               )
                             : const Text('Check in'),
                       ),

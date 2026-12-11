@@ -19,6 +19,7 @@ import '../student_repository.dart';
 import 'player_seek.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
+import '../../core/design/brand_loader.dart';
 
 /// What the website's own player knows about a lesson and the app API does
 /// not: its course and topic (the cover) and, for a past paper video, where
@@ -532,7 +533,7 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
         return const ColoredBox(
           color: Colors.black,
           child: Center(
-            child: CircularProgressIndicator(color: Colors.white70),
+            child: BrandLoader(color: Colors.white),
           ),
         );
       }
@@ -999,10 +1000,7 @@ class _Loading extends StatelessWidget {
           SizedBox(
             width: 38,
             height: 38,
-            child: CircularProgressIndicator(
-              color: Colors.white,
-              strokeWidth: 2.4,
-            ),
+            child: BrandLoader(color: Colors.white),
           ),
           SizedBox(height: 14),
           Text(

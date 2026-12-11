@@ -99,6 +99,9 @@ the end, after build 14 clears review.
 13. `13-iphone-xtool` - guide written (docs/IPHONE_WITH_XTOOL.md), build job on main (ios-sideload); asked 2026-12-10: a step-by-step guide to build and
     install on the owner's iPhone with xtool. First check xtool can build a
     Flutter app at all (it is made for Swift packages), from its own docs.
+14. `14-site-links-and-brand-loader` - built (see its file) - asked
+    2026-12-11: QR attendance checked, site links open the app, a branded
+    loading animation.
 
 ## Open items to verify before each milestone
 

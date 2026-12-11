@@ -10,6 +10,7 @@ import '../../../core/utils/legal_links.dart';
 import 'auth_chrome.dart';
 import 'auth_controller.dart';
 import 'parent_otp_screen.dart';
+import '../../../core/design/brand_loader.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -234,9 +235,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ? const SizedBox(
                                           width: 22,
                                           height: 22,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.4,
-                                          ),
+                                          child: BrandLoader(),
                                         )
                                       : Text(
                                           parent

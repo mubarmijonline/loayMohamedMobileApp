@@ -23,6 +23,7 @@ import '../sync/app_data_sync.dart';
 import 'assignment_web.dart';
 import 'comments_card.dart';
 import 'self_mark_card.dart';
+import '../../core/design/brand_loader.dart';
 
 /// One piece of homework or one exam, as the website's assignment page: a
 /// hero with the title, course and due date; where it stands; the mark with
@@ -939,10 +940,7 @@ class _SubmissionForm extends StatelessWidget {
           ? SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.2,
-                valueColor: AlwaysStoppedAnimation(t.onPrimary),
-              ),
+              child: BrandLoader(color: t.onPrimary),
             )
           : const Icon(Icons.send_rounded, size: 18),
       label: Text(
@@ -1244,7 +1242,7 @@ class _FileButtonState extends ConsumerState<_FileButton> {
                 const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: BrandLoader(),
                 )
               else
                 Icon(Icons.download_rounded, size: 20, color: t.textSecondary),

@@ -94,6 +94,27 @@ chatting with Omar the chatbot". A plan to approve before any of it is built.
     set a new password (shown once to pass on), and sign them out of every
     device. Each asks to confirm first, is written to the audit log as on
     the website, and needs the same privilege.
+17. **Registration link**: share a class's registration link through the
+    phone's share sheet (it opens in the app for anyone who has it), and
+    open or close the class's registration form.
+18. **Move a student to another class**: the website's transfer, with its
+    review first (what moves across: submissions, watch progress,
+    attendance), then confirm.
+19. **Online sessions**: set the class's meeting link, and post it into the
+    class's WhatsApp groups one group at a time as the website does, each
+    group showing sent or failed. It goes through the website's WhatsApp
+    line, so it only ever sends on a tap, never on a schedule or in a loop.
+20. **Reports**: build a student's or a class's PDF report on the phone and
+    share it from the phone's own WhatsApp or files (nothing sent from the
+    website's line).
+21. **Call or WhatsApp a parent**: on a student's page, tap to call the
+    parent or open WhatsApp to them, from the staff member's own phone.
+22. **Copy to other classes**: when adding a video or a session PDF, tick
+    other classes to add it to as well (the website's copy-to-classes).
+23. **A class's assistants**: add an assistant to a class or remove one
+    (admins only, as on the website).
+24. **Answer key and grade boundaries**: upload an exam's answer key (PDF
+    or photos) and set its grade boundaries.
 
 ## Left on the website (link out from the app)
 
@@ -107,15 +128,19 @@ screen; the app opens the website page for them.
 - A1 Staff sign-in and the bridge for staff (server: staff tokens and the
   admin API reachable through /api/v1/web with the website's checks; tests
   that an assistant reaches only their classes and privileges).
-- A2 Today, Classes, Students (read), add a student to a class.
-- A3 Add content (videos, PDFs).
-- A4 Homework and exams: create, submissions, mark by hand, publish.
+- A2 Today, Classes, Students (read), add a student to a class, call or
+  WhatsApp a parent.
+- A3 Add content (videos, PDFs), copy to other classes.
+- A4 Homework and exams: create, submissions, mark by hand, publish,
+  answer key and grade boundaries.
 - A5 Attendance: session QR, quick marking, absence reports.
 - A6 Omar chat.
 - A7 Announcements, registrations, monitoring pages.
 - A8 Owner alerts as notifications (server push hook, staff devices).
 - A9 Review AI-marked papers: change marks, approve, publish.
-- A10 Feedback inbox and student account actions.
+- A10 Feedback inbox and student account actions, move a student.
+- A12 Registration link and form, online sessions, reports, a class's
+  assistants.
 - A11 Assistant activity with the WhatsApp reminder button (server: the
   reminder link per assistant in the board's answer, reusing the alert's
   builder; a test that the app's text equals the alert's).
@@ -126,7 +151,10 @@ screen; the app opens the website page for them.
   reminder, and add a student to a class. Both added above (items 11, 12).
 - Approved 2026-12-11 (third batch): owner alerts as notifications, review
   AI-marked papers, feedback inbox, student account actions (items 13-16).
-  Not taken: WhatsApp chats from the app, the traffic/AI spend card, the
+- Approved 2026-12-11 (fourth batch): all of registration link, move a
+  student, online sessions, reports, call/WhatsApp a parent, copy to other
+  classes, a class's assistants, answer key and boundaries (items 17-24).
+- Not taken: WhatsApp chats from the app, the traffic/AI spend card, the
   audit log.
 
 - Whether the website's admin API routes need a CSRF token or a session

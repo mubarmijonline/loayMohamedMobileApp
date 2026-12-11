@@ -9,6 +9,7 @@ import '../../../core/utils/countries.dart';
 import '../../../core/utils/country_phone_field.dart';
 import 'auth_chrome.dart';
 import 'auth_controller.dart';
+import '../../../core/design/brand_loader.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -255,9 +256,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                       ? const SizedBox(
                                           width: 22,
                                           height: 22,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.4,
-                                          ),
+                                          child: BrandLoader(),
                                         )
                                       : const Text('Create Account'),
                                 ),

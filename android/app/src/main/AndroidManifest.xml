@@ -53,6 +53,26 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- The website's links open the app (lib/app/site_links.dart):
+                 the portals, attendance, classified QR clips and class
+                 registration links. Verified by the site's
+                 /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="loaymotawie.com"/>
+                <data android:host="www.loaymotawie.com"/>
+                <data android:pathPrefix="/student"/>
+                <data android:pathPrefix="/attend/"/>
+                <data android:pathPrefix="/q/"/>
+                <data android:pathPrefix="/r/"/>
+                <data android:pathPrefix="/parent"/>
+            </intent-filter>
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="true"/>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

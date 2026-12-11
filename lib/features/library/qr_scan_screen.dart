@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../app/site_links.dart';
+
 import '../../core/design/app_back_button.dart';
 import '../../core/design/tokens.dart';
-import '../content_player/qr_clip_player_screen.dart';
 import 'classified.dart';
 
 /// Scan the QR code printed next to a question in a classified book and
@@ -35,24 +36,24 @@ class _QrScanScreenState extends State<QrScanScreen> {
     for (final b in capture.barcodes) {
       final raw = b.rawValue;
       if (raw == null) continue;
+      // A link to the site (a lesson's attendance QR, a registration link)
+      // opens its page; a classified book's QR, link or bare code, its clip.
       final code = qrCodeFrom(raw);
-      if (code == null) {
+      final route = appRouteFor(raw) ?? (code == null ? null : '/q/$code');
+      if (route == null || route == '/') {
         setState(
-          () => _notice = "That QR code isn't one of the book's "
-              'question videos. Point at the code next to a question.',
+          () => _notice = "That QR code isn't one of Mr. Loay's. Point at the "
+              "code next to a book's question, or the attendance code on "
+              "your teacher's screen.",
         );
         return;
       }
       _opening = true;
       await _controller.stop();
       if (!mounted) return;
-      // The scanner page gives way to the video; Back returns where the
-      // student was before scanning.
-      await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => QrClipPlayerScreen(code: code),
-        ),
-      );
+      // The scanner page gives way to what it opened; Back returns where
+      // the student was before scanning.
+      await Navigator.of(context).pushReplacementNamed(route);
       return;
     }
   }
@@ -113,15 +114,16 @@ class _QrScanScreenState extends State<QrScanScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Scan a question\'s QR code',
+                    'Scan a QR code',
                     textAlign: TextAlign.center,
                     style: text.titleMedium?.copyWith(color: Colors.white),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     _notice ??
-                        'Point the camera at the code next to the question '
-                            'in your classified book.',
+                        'Point the camera at a question\'s code in your '
+                            'classified book, or the attendance code on your '
+                            'teacher\'s screen.',
                     textAlign: TextAlign.center,
                     style: text.bodyMedium?.copyWith(
                       color: _notice == null ? Colors.white70 : t.warning.line,
@@ -169,8 +171,8 @@ class _ScannerError extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 denied
-                    ? 'Allow the camera in Settings to scan the QR codes in '
-                        'your classified book.'
+                    ? 'Allow the camera in Settings to scan QR codes for '
+                        'attendance and your classified book.'
                     : 'Close this page and try again.',
                 textAlign: TextAlign.center,
                 style: text.bodyMedium?.copyWith(color: Colors.white70),

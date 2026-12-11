@@ -28,8 +28,10 @@ import '../features/profile/profile_screen.dart';
 import '../features/profile/complete_profile_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/subjects/subject_detail_screen.dart';
+import '../features/subjects/join_class_screen.dart';
 import '../features/subjects/subjects_screen.dart';
 import 'app_shell.dart';
+import 'site_links.dart';
 
 class LoayMohamedApp extends ConsumerStatefulWidget {
   const LoayMohamedApp({super.key});
@@ -37,15 +39,26 @@ class LoayMohamedApp extends ConsumerStatefulWidget {
   ConsumerState<LoayMohamedApp> createState() => _LoayMohamedAppState();
 }
 
-class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
-  bool _splashElapsed = false;
+/// The splash has been up long enough (2 s, for the logo to assemble).
+final splashElapsedProvider = StateProvider<bool>((ref) => false);
+
+class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
+    with WidgetsBindingObserver {
+  /// A website link waiting for the app to be ready (signed in, past the
+  /// splash), as the app route to open; see [appRouteFor].
+  String? _pendingLink;
 
   @override
   void initState() {
     super.initState();
+    // Before MaterialApp's own observer, so a link the phone hands over is
+    // taken here and opened when the app is ready, not pushed as a route.
+    WidgetsBinding.instance.addObserver(this);
     // Keep the splash on screen for at least 2s for branding.
     Future<void>.delayed(const Duration(seconds: 2)).then((_) {
-      if (mounted) setState(() => _splashElapsed = true);
+      if (!mounted) return;
+      ref.read(splashElapsedProvider.notifier).state = true;
+      _openPendingLink();
     });
     // Bootstrap auth on app start.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -59,8 +72,51 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
   }
 
   @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation info) async {
+    _takeLink(info.uri.toString());
+    return true;
+  }
+
+  /// A website link opened the app (or was handed over while it ran).
+  void _takeLink(String link) {
+    final route = appRouteFor(link);
+    if (route == null || route == '/') return;
+    _pendingLink = route;
+    _openPendingLink();
+  }
+
+  /// Opens the waiting link once a student is signed in and past the
+  /// splash; until then it waits (a registration link opened while signed
+  /// out joins the class right after signing in). Parents have none of the
+  /// student pages, so their links just open the app.
+  void _openPendingLink() {
+    final route = _pendingLink;
+    if (route == null) return;
+    final auth = ref.read(authControllerProvider);
+    if (auth.status != AuthStatus.authenticated ||
+        !ref.read(splashElapsedProvider)) {
+      return;
+    }
+    final user = auth.user;
+    if (user == null || user.isParent) {
+      _pendingLink = null;
+      return;
+    }
+    if (!user.isProfileComplete) return;
+    _pendingLink = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(rootNavigatorKeyProvider).currentState?.pushNamed(route);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final auth = ref.watch(authControllerProvider);
     final navKey = ref.read(rootNavigatorKeyProvider);
     final themeMode = ref.watch(themeModeProvider);
 
@@ -79,6 +135,7 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
           prev?.status != AuthStatus.authenticated) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           navKey.currentState?.popUntil((r) => r.isFirst);
+          _openPendingLink();
         });
         return;
       }
@@ -125,23 +182,6 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
       });
     });
 
-    final Widget home;
-    if (auth.status == AuthStatus.unknown || !_splashElapsed) {
-      home = const SplashScreen();
-    } else if (auth.status == AuthStatus.authenticated) {
-      final user = auth.user;
-      // Parents go to their own home screen.
-      if (user != null && user.isParent) {
-        home = const ParentHomeScreen();
-      } else if (user != null && !user.isProfileComplete) {
-        home = const CompleteProfileScreen();
-      } else {
-        home = const AppShell();
-      }
-    } else {
-      home = const LoginScreen();
-    }
-
     return MaterialApp(
       navigatorKey: navKey,
       title: 'Loay Motawie',
@@ -167,9 +207,24 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
           child: child ?? const SizedBox.shrink(),
         ),
       ),
-      home: home,
+      // The first route is always the root (splash, sign-in or home); a
+      // website link the app was opened with waits for it (see _takeLink).
+      onGenerateInitialRoutes: (initial) {
+        if (initial != Navigator.defaultRouteName) _takeLink(initial);
+        return [_rootRoute()];
+      },
       onGenerateRoute: (settings) {
         final name = settings.name ?? '/';
+        if (name == Navigator.defaultRouteName) return _rootRoute(settings);
+        // A class registration link (/r/<token> on the website).
+        if (name.startsWith('/join/') && name.length > '/join/'.length) {
+          return MaterialPageRoute(
+            builder: (_) => JoinClassScreen(
+              token: Uri.decodeComponent(name.substring('/join/'.length)),
+            ),
+            settings: settings,
+          );
+        }
         // Subject detail: /subjects/:id
         if (name.startsWith('/subjects/') &&
             name.length > '/subjects/'.length) {
@@ -319,5 +374,34 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
         }
       },
     );
+  }
+}
+
+Route<dynamic> _rootRoute([RouteSettings? settings]) => MaterialPageRoute<void>(
+      settings:
+          settings ?? const RouteSettings(name: Navigator.defaultRouteName),
+      builder: (_) => const _RootHome(),
+    );
+
+/// The app's first page: the splash while the session is resolved, then
+/// sign-in, or the signed-in person's home.
+class _RootHome extends ConsumerWidget {
+  const _RootHome();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authControllerProvider);
+    if (auth.status == AuthStatus.unknown ||
+        !ref.watch(splashElapsedProvider)) {
+      return const SplashScreen();
+    }
+    if (auth.status != AuthStatus.authenticated) return const LoginScreen();
+    final user = auth.user;
+    // Parents go to their own home screen.
+    if (user != null && user.isParent) return const ParentHomeScreen();
+    if (user != null && !user.isProfileComplete) {
+      return const CompleteProfileScreen();
+    }
+    return const AppShell();
   }
 }

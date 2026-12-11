@@ -34,7 +34,7 @@
 		<false/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Used to scan the QR code in your classified book to watch its video, and when you take a photo to attach to a submission.</string>
+	<string>Used to scan your lesson's attendance QR code and the QR codes in your classified book, and when you take a photo to attach to a submission.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Used to record audio answers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -62,5 +62,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
 </dict>
 </plist>

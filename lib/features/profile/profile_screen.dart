@@ -18,6 +18,7 @@ import '../../core/utils/legal_links.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../auth/domain/student_user.dart';
 import 'web_profile.dart';
+import '../../core/design/brand_loader.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -557,8 +558,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ? SizedBox(
                                       width: 18,
                                       height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
+                                      child: BrandLoader(
                                         color: sheetCtx.tokens.onPrimary,
                                       ),
                                     )
@@ -793,8 +793,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ? SizedBox(
                                       width: 18,
                                       height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
+                                      child: BrandLoader(
                                         color: sheetCtx.tokens.onPrimary,
                                       ),
                                     )
@@ -942,9 +941,7 @@ class _Header extends StatelessWidget {
                                 ? const SizedBox(
                                     width: 18,
                                     height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.2,
-                                    ),
+                                    child: BrandLoader(),
                                   )
                                 : Icon(
                                     Icons.camera_alt_rounded,
@@ -1311,7 +1308,7 @@ class _EmailDialogState extends ConsumerState<_EmailDialog> {
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: BrandLoader(),
                 )
               : const Text('Change email'),
         ),
