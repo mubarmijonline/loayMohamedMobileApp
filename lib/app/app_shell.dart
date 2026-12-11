@@ -11,12 +11,13 @@ import '../features/assignments/assignments_screen.dart';
 import '../features/auth/presentation/auth_controller.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/notifications/notifications_controller.dart';
-import '../features/notifications/notifications_screen.dart';
+import '../features/library/library_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/subjects/subjects_screen.dart';
 
-/// Which tab the student shell shows: 0 Home, 1 Courses, 2 Tasks, 3 Inbox,
-/// 4 Profile. A provider so a card on Home can open a tab.
+/// Which tab the student shell shows: 0 Home, 1 Courses, 2 Tasks, 3 Library,
+/// 4 Profile. A provider so a card on Home can open a tab. Notifications are
+/// the bell's, in the top bar (owner, 2026-12-11).
 final shellTabProvider = StateProvider<int>((ref) => 0);
 
 class _Tab {
@@ -31,9 +32,9 @@ const _tabs = [
   _Tab('Courses', Icons.menu_book_outlined, Icons.menu_book_rounded),
   _Tab('Tasks', Icons.assignment_outlined, Icons.assignment_rounded),
   _Tab(
-    'Inbox',
-    Icons.notifications_none_rounded,
-    Icons.notifications_rounded,
+    'Library',
+    Icons.video_library_outlined,
+    Icons.video_library_rounded,
   ),
   _Tab('Profile', Icons.person_outline_rounded, Icons.person_rounded),
 ];
@@ -56,7 +57,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     DashboardScreen(),
     SubjectsScreen(),
     AssignmentsScreen(),
-    NotificationsScreen(),
+    LibraryScreen(),
     ProfileScreen(),
   ];
 
@@ -86,19 +87,18 @@ class _AppShellState extends ConsumerState<AppShell> {
       extendBodyBehindAppBar: true,
       appBar: _BrandBar(
         unread: unread,
-        onBell: () => _go(3),
+        onBell: () => Navigator.of(context).pushNamed('/notifications'),
         onAvatar: () => _go(4),
       ),
       body: tablet
           ? Row(
               children: [
-                _Rail(index: index, unread: unread, onTap: _go),
+                _Rail(index: index, onTap: _go),
                 Expanded(child: pages),
               ],
             )
           : pages,
-      bottomNavigationBar:
-          tablet ? null : _BottomBar(index: index, unread: unread, onTap: _go),
+      bottomNavigationBar: tablet ? null : _BottomBar(index: index, onTap: _go),
     );
   }
 }
@@ -228,14 +228,9 @@ class _BrandBar extends ConsumerWidget implements PreferredSizeWidget {
 }
 
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({
-    required this.index,
-    required this.unread,
-    required this.onTap,
-  });
+  const _BottomBar({required this.index, required this.onTap});
 
   final int index;
-  final int unread;
   final ValueChanged<int> onTap;
 
   @override
@@ -250,8 +245,8 @@ class _BottomBar extends StatelessWidget {
           for (var i = 0; i < _tabs.length; i++)
             NavigationDestination(
               label: _tabs[i].label,
-              icon: _badged(_tabs[i].icon, i == 3 ? unread : 0),
-              selectedIcon: _badged(_tabs[i].selectedIcon, i == 3 ? unread : 0),
+              icon: Icon(_tabs[i].icon),
+              selectedIcon: Icon(_tabs[i].selectedIcon),
             ),
         ],
       ),
@@ -260,14 +255,9 @@ class _BottomBar extends StatelessWidget {
 }
 
 class _Rail extends StatelessWidget {
-  const _Rail({
-    required this.index,
-    required this.unread,
-    required this.onTap,
-  });
+  const _Rail({required this.index, required this.onTap});
 
   final int index;
-  final int unread;
   final ValueChanged<int> onTap;
 
   @override
@@ -287,9 +277,8 @@ class _Rail extends StatelessWidget {
             for (var i = 0; i < _tabs.length; i++)
               NavigationRailDestination(
                 label: Text(_tabs[i].label),
-                icon: _badged(_tabs[i].icon, i == 3 ? unread : 0),
-                selectedIcon:
-                    _badged(_tabs[i].selectedIcon, i == 3 ? unread : 0),
+                icon: Icon(_tabs[i].icon),
+                selectedIcon: Icon(_tabs[i].selectedIcon),
               ),
           ],
         ),
@@ -297,9 +286,3 @@ class _Rail extends StatelessWidget {
     );
   }
 }
-
-Widget _badged(IconData icon, int count) => Badge(
-      isLabelVisible: count > 0,
-      label: Text(count > 99 ? '99+' : '$count'),
-      child: Icon(icon),
-    );

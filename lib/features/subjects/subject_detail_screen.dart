@@ -14,13 +14,19 @@ import '../dashboard/dashboard_screen.dart' show WorkRow;
 import '../providers.dart';
 import '../videos/content_library.dart';
 import '../attendance/checkin_banner.dart';
-import '../library/library_links.dart';
+import '../library/classified.dart';
+import '../library/classified_section.dart';
 import '../library/library_repository.dart';
+import '../library/past_papers_screen.dart';
+import '../library/session_pdfs_screen.dart';
 
-enum _Part { videos, homework, exams }
+enum _Part { videos, pdfs, pastPapers, classified, homework, exams }
 
 /// One course, as the website's course page: a hero with the course and its
-/// progress, then Videos, Homework and Exams.
+/// progress, then a tab each for its videos, session PDFs (owner,
+/// 2026-12-11: "the session pdf to have its own tab"), past paper videos and
+/// classified question videos (each only when there are any, as the website
+/// shows them), homework and exams.
 class SubjectDetailScreen extends ConsumerStatefulWidget {
   const SubjectDetailScreen({super.key, required this.subjectId});
   final String subjectId;
@@ -49,7 +55,8 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
       ..invalidate(contentSectionsProvider)
       ..invalidate(assignmentsProvider(null))
       ..invalidate(sessionPdfsProvider)
-      ..invalidate(pastPaperVideosProvider);
+      ..invalidate(pastPaperVideosProvider)
+      ..invalidate(classifiedProvider);
     await ref
         .read(contentSectionsProvider.future)
         .catchError((_) => <ContentSection>[]);
@@ -70,6 +77,24 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
     final homework = mine.where((a) => !isExam(a)).toList();
     final exams = mine.where(isExam).toList();
 
+    final pdfs = (ref.watch(sessionPdfsProvider).valueOrNull ?? const [])
+        .where((p) => p.classId == _id)
+        .length;
+    final papers = (ref.watch(pastPaperVideosProvider).valueOrNull ?? const [])
+        .where((v) => v.item.classId == _id)
+        .length;
+    final classified = ref.watch(classifiedProvider).valueOrNull;
+    final tabs = <(_Part, String, int?)>[
+      (_Part.videos, 'Videos', course?.videoTotal),
+      (_Part.pdfs, 'PDFs', pdfs),
+      if (papers > 0) (_Part.pastPapers, 'Past papers', papers),
+      if (classified?.hasVideos ?? false)
+        (_Part.classified, 'Classified', null),
+      (_Part.homework, 'Homework', homework.length),
+      (_Part.exams, 'Exams', exams.length),
+    ];
+    final part = tabs.any((t) => t.$1 == _part) ? _part : _Part.videos;
+
     final stat = course == null
         ? null
         : '${course.videoTotal} lessons · ${course.videoWatched} watched';
@@ -89,21 +114,16 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
             stat: stat,
           ),
           CheckinBanner(classId: _id),
-          SegmentedButton<_Part>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: _Part.videos, label: Text('Videos')),
-              ButtonSegment(
-                value: _Part.homework,
-                label: Text('Homework'),
-              ),
-              ButtonSegment(value: _Part.exams, label: Text('Exams')),
-            ],
-            selected: {_part},
-            onSelectionChanged: (s) => setState(() => _part = s.first),
+          _Tabs(
+            tabs: tabs,
+            selected: part,
+            onSelected: (p) => setState(() => _part = p),
           ),
-          switch (_part) {
+          switch (part) {
             _Part.videos => _Videos(subjectId: _id, name: name),
+            _Part.pdfs => SessionPdfsSection(classId: _id),
+            _Part.pastPapers => PastPapersSection(classId: _id),
+            _Part.classified => const ClassifiedSection(),
             _Part.homework => _WorkList(
                 items: homework,
                 loading: work.isLoading,
@@ -115,7 +135,41 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
                 empty: 'No exams yet',
               ),
           },
-          LibraryLinks(classId: _id),
+        ],
+      ),
+    );
+  }
+}
+
+/// The course's tabs, a row that scrolls sideways on a phone.
+class _Tabs extends StatelessWidget {
+  const _Tabs({
+    required this.tabs,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<(_Part, String, int?)> tabs;
+  final _Part selected;
+  final ValueChanged<_Part> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (part, label, count) in tabs) ...[
+            ChoiceChip(
+              label: Text(
+                count != null && count > 0 ? '$label $count' : label,
+              ),
+              selected: part == selected,
+              showCheckmark: false,
+              onSelected: (_) => onSelected(part),
+            ),
+            const SizedBox(width: 8),
+          ],
         ],
       ),
     );

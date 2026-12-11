@@ -484,7 +484,6 @@ void main() {
     'home': () => const AppShell(),
     'courses': () => const AppShell(initialIndex: 1),
     'tasks': () => const AppShell(initialIndex: 2),
-    'inbox': () => const AppShell(initialIndex: 3),
     'profile': () => const AppShell(initialIndex: 4),
     'course': () => const SubjectDetailScreen(subjectId: _cls),
     'exam': () => const AssignmentDetailScreen(id: 'a3'),

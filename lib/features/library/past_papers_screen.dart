@@ -17,18 +17,64 @@ enum _Filter { all, unwatched, watched }
 /// Past Paper Videos (website milestone 61): a list of their own, laid out
 /// like the lesson videos, with its own progress. A video plays in the
 /// app's player, the same one lessons use.
-class PastPaperVideosScreen extends ConsumerStatefulWidget {
+class PastPaperVideosScreen extends ConsumerWidget {
   const PastPaperVideosScreen({super.key, this.classId});
 
   /// Only this course's videos (from a course page); all when null.
   final String? classId;
 
   @override
-  ConsumerState<PastPaperVideosScreen> createState() =>
-      _PastPaperVideosScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = (ref.watch(pastPaperVideosProvider).valueOrNull ??
+            const <LibraryVideo>[])
+        .where((v) => classId == null || v.item.classId == classId)
+        .toList();
+    final watched = all.where((v) => v.isWatched).length;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        leading: const AppBackButton(onDark: false),
+        leadingWidth: 64,
+      ),
+      body: PageScroll(
+        onRefresh: () => refreshPastPapers(ref),
+        children: [
+          BrandHero(
+            title: 'Past Paper Videos',
+            subtitle: 'Past paper videos from your enrolled classes.',
+            stat: all.isEmpty
+                ? null
+                : '${all.length} video${all.length == 1 ? '' : 's'}'
+                    ' · $watched watched',
+          ),
+          PastPapersSection(classId: classId),
+        ],
+      ),
+    );
+  }
 }
 
-class _PastPaperVideosScreenState extends ConsumerState<PastPaperVideosScreen> {
+/// Pull to refresh for any page showing past paper videos.
+Future<void> refreshPastPapers(WidgetRef ref) async {
+  ref.invalidate(pastPaperVideosProvider);
+  await ref
+      .read(pastPaperVideosProvider.future)
+      .catchError((_) => <LibraryVideo>[]);
+}
+
+/// The past paper videos on their own, for a page, a course tab or the
+/// Library: their progress, a filter, search, and the list.
+class PastPapersSection extends ConsumerStatefulWidget {
+  const PastPapersSection({super.key, this.classId});
+
+  /// Only this course's videos; all when null.
+  final String? classId;
+
+  @override
+  ConsumerState<PastPapersSection> createState() => _PastPapersSectionState();
+}
+
+class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
   final _search = TextEditingController();
   String _q = '';
   _Filter _filter = _Filter.all;
@@ -73,7 +119,6 @@ class _PastPaperVideosScreenState extends ConsumerState<PastPaperVideosScreen> {
         )
         .toList();
     final shown = all.where(_keep).toList();
-    final watched = all.where((v) => v.isWatched).length;
     final shelves = shelve<LibraryVideo>(
       shown,
       course: (v) => v.item.className ?? 'Course',
@@ -84,29 +129,46 @@ class _PastPaperVideosScreenState extends ConsumerState<PastPaperVideosScreen> {
       fallbackTopic: 'Videos',
     );
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        leading: const AppBackButton(onDark: false),
-        leadingWidth: 64,
-      ),
-      body: PageScroll(
-        onRefresh: () async {
-          ref.invalidate(pastPaperVideosProvider);
-          await ref
-              .read(pastPaperVideosProvider.future)
-              .catchError((_) => <LibraryVideo>[]);
-        },
+    final Widget body;
+    if (async.isLoading && !async.hasValue) {
+      body = const SkeletonBox(height: 260, radius: 16);
+    } else if (async.hasError && !async.hasValue) {
+      body = Glass(
+        child: ErrorStateView(
+          message: async.error is AppFailure
+              ? (async.error! as AppFailure).message
+              : 'The past paper videos could not be loaded.',
+          onRetry: () => ref.invalidate(pastPaperVideosProvider),
+        ),
+      );
+    } else if (shown.isEmpty) {
+      body = Glass(
+        child: EmptyState(
+          title: all.isEmpty ? 'No past paper videos yet' : 'Nothing matches',
+          message: all.isEmpty
+              ? 'Past paper walkthroughs your teacher adds will appear here.'
+              : 'Try another filter or word.',
+          icon: Icons.video_library_outlined,
+        ),
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BrandHero(
-            title: 'Past Paper Videos',
-            subtitle: 'Past paper videos from your enrolled classes.',
-            stat: all.isEmpty
-                ? null
-                : '${all.length} video${all.length == 1 ? '' : 's'}'
-                    ' · $watched watched',
-          ),
-          if (all.isNotEmpty) _Progress(all: all),
+          for (final (i, shelf) in shelves.indexed) ...[
+            if (i > 0) const SizedBox(height: 16),
+            _CourseShelf(shelf: shelf, onPlay: _play),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (all.isNotEmpty) ...[
+          _Progress(all: all),
+          const SizedBox(height: 16),
           SegmentedButton<_Filter>(
             showSelectedIcon: false,
             segments: const [
@@ -117,12 +179,15 @@ class _PastPaperVideosScreenState extends ConsumerState<PastPaperVideosScreen> {
             selected: {_filter},
             onSelectionChanged: (s) => setState(() => _filter = s.first),
           ),
+          const SizedBox(height: 16),
+        ],
+        if (all.length > 3) ...[
           TextField(
             controller: _search,
             onChanged: (v) => setState(() => _q = v),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: 'Search…',
+              hintText: 'Search past papers…',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _q.isEmpty
                   ? null
@@ -136,35 +201,10 @@ class _PastPaperVideosScreenState extends ConsumerState<PastPaperVideosScreen> {
                     ),
             ),
           ),
-          if (async.isLoading && !async.hasValue)
-            const SkeletonBox(height: 260, radius: 16)
-          else if (async.hasError && !async.hasValue)
-            Glass(
-              child: ErrorStateView(
-                message: async.error is AppFailure
-                    ? (async.error! as AppFailure).message
-                    : 'The past paper videos could not be loaded.',
-                onRetry: () => ref.invalidate(pastPaperVideosProvider),
-              ),
-            )
-          else if (shown.isEmpty)
-            Glass(
-              child: EmptyState(
-                title: all.isEmpty
-                    ? 'No past paper videos yet'
-                    : 'Nothing matches',
-                message: all.isEmpty
-                    ? 'Past paper walkthroughs your teacher adds will '
-                        'appear here.'
-                    : 'Try another filter or word.',
-                icon: Icons.video_library_outlined,
-              ),
-            )
-          else
-            for (final shelf in shelves)
-              _CourseShelf(shelf: shelf, onPlay: _play),
+          const SizedBox(height: 16),
         ],
-      ),
+        body,
+      ],
     );
   }
 }

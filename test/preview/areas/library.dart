@@ -1,8 +1,11 @@
 // Fake website answers and preview screens for the library area: session
 // PDFs and past paper videos (milestone 06). Every name here is made up.
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:loay_mohamed_elearning/app/app_shell.dart';
+import 'package:loay_mohamed_elearning/features/library/classified_section.dart';
 import 'package:loay_mohamed_elearning/features/library/past_papers_screen.dart';
 import 'package:loay_mohamed_elearning/features/library/session_pdfs_screen.dart';
+import 'package:loay_mohamed_elearning/features/notifications/notifications_screen.dart';
 
 const _course = 'IGCSE Maths 4MA1 - Group A';
 const _course2 = 'AS Pure 1 - Group B';
@@ -71,7 +74,67 @@ final libraryPastPapers = [
   _video('pp6', '9709/12 May 2024', 'Paper 1', 0, course: _course2),
 ];
 
+Map<String, dynamic> _q(int n, String source, {bool clip = true}) =>
+    {'n': n, 'source': source, 'code': clip ? 'C$n' : null};
+
+/// A classified book as the website's `/api/student/classified` sends it.
+final libraryClassified = {
+  'books': [
+    {
+      'book': 'ol-1h',
+      'title': 'OL Modular 1H',
+      'videos': 6,
+      'chapters': [
+        {
+          'name': 'Number',
+          'topics': [
+            {
+              'name': 'Fractions and decimals',
+              'questions': [
+                _q(1, '4MA1/1H June 2019 Q1'),
+                _q(2, '4MA1/1H Jan 2020 Q3'),
+                _q(3, '4MA1/1H June 2021 Q2', clip: false),
+              ],
+            },
+            {
+              'name': 'Percentages',
+              'questions': [
+                _q(4, '4MA1/1H Nov 2020 Q5'),
+                _q(5, '4MA1/1H June 2022 Q4'),
+              ],
+            },
+          ],
+        },
+        {
+          'name': 'Algebra',
+          'topics': [
+            {
+              'name': 'Simultaneous equations',
+              'questions': [
+                _q(6, '4MA1/1H Jan 2023 Q9'),
+                _q(7, '4MA1/1H June 2023 Q8'),
+                _q(8, '4MA1/1H Jan 2024 Q11', clip: false),
+              ],
+            },
+          ],
+        },
+        {
+          'name': 'Geometry',
+          'topics': [
+            {
+              'name': 'Circle theorems',
+              'questions': [_q(9, '4MA1/1H June 2024 Q14', clip: false)],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  'watermark': 'Sara Ahmed · +201000000000',
+};
+
 Object? libraryWeb(String sub, Map<String, dynamic> q) {
+  if (sub == 'classified') return libraryClassified;
   if (sub == 'session-pdfs') return libraryPdfs;
   if (sub == 'content' && q['kind'] == 'past_paper') return libraryPastPapers;
   return null;
@@ -80,4 +143,24 @@ Object? libraryWeb(String sub, Map<String, dynamic> q) {
 final libraryScreens = <String, Widget Function()>{
   'pdfs': () => const SessionPdfsScreen(),
   'past-papers': () => const PastPaperVideosScreen(),
+  'library': () => const AppShell(initialIndex: 3),
+  'classified': () => const ClassifiedScreen(),
+  'notifications': () => const _Pushed(NotificationsScreen()),
 };
+
+/// A screen as it looks pushed over the app (with its back bar), not as a
+/// tab.
+class _Pushed extends StatelessWidget {
+  const _Pushed(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+        onGenerateRoute: (_) =>
+            MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
+        onGenerateInitialRoutes: (navigator, _) => [
+          MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
+          MaterialPageRoute<void>(builder: (_) => child),
+        ],
+      );
+}

@@ -14,7 +14,11 @@ import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/splash_screen.dart';
 import '../features/content_player/content_player_screen.dart';
+import '../features/content_player/qr_clip_player_screen.dart';
+import '../features/library/classified.dart';
+import '../features/library/classified_section.dart';
 import '../features/library/past_papers_screen.dart';
+import '../features/library/qr_scan_screen.dart';
 import '../features/library/session_pdfs_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/notifications/push_service.dart';
@@ -186,6 +190,28 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp> {
               settings: settings,
             );
           }
+        }
+        // A classified book's QR (/q/<code>, as printed) plays its clip.
+        if (name.startsWith('/q/') || name.contains('/q/')) {
+          final code = qrCodeFrom(name);
+          if (code != null) {
+            return MaterialPageRoute(
+              builder: (_) => QrClipPlayerScreen(code: code),
+              settings: settings,
+            );
+          }
+        }
+        if (name == '/scan') {
+          return MaterialPageRoute(
+            builder: (_) => const QrScanScreen(),
+            settings: settings,
+          );
+        }
+        if (name == '/classified') {
+          return MaterialPageRoute(
+            builder: (_) => const ClassifiedScreen(),
+            settings: settings,
+          );
         }
         // Handouts and past papers, optionally for one course:
         // /pdfs, /past-papers, ?class=<id>.

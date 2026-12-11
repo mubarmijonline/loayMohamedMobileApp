@@ -1,0 +1,80 @@
+# Plan: the staff side of the app (admins, assistants, teachers)
+
+Asked 2026-12-11: "an admin side for the assistant/admin users on the app
+that not necessarily have all things in the site, maybe the most frequent
+ones like adding content or uploading an assignment, monitoring data,
+chatting with Omar the chatbot". A plan to approve before any of it is built.
+
+## How it would work
+
+- **Same app, staff sign-in.** A third tab on the sign-in screen (Student,
+  Parent, Staff). After sign-in the app opens the staff home instead of the
+  student one. One app to install and update.
+- **The website's own staff routes, through the bridge.** The server's
+  `/api/v1/web/` (already live for students and parents) gains staff: a
+  staff token reaches the admin API the website's admin portal uses, so
+  every rule, scope (an assistant sees only their classes) and privilege is
+  the website's. Nothing is re-implemented; the app can never do more than
+  the same person can on the website.
+- **Privileges decide what shows.** An assistant sees a button only if they
+  hold its privilege (the Staff page ticks: "Create content", "Grade
+  submissions", "Use Omar"...); the server checks again on every action.
+  Opt-in privileges (AI marking, WhatsApp sending, writing schemes) stay
+  opt-in.
+- **Phone first.** Big targets, camera and files for uploads, the same look
+  as the student app.
+
+## Features in the first version
+
+1. **Today** (home): who is online now, work waiting to be marked, overdue
+   homework counts, today's sessions and attendance, absences parents
+   reported, password-reset requests; for admins, AI spend today and any
+   WhatsApp line alert.
+2. **Classes**: my classes (an assistant's own, an admin's all), each with
+   students, homework, exams, videos and PDFs, attendance, and its numbers.
+3. **Add content**: add a lesson video (from the video library or saved
+   videos), add a session PDF (from the phone's files or camera scan), put it
+   in a topic, show or hide it, move it up or down.
+4. **Homework and exams**: create one (title, due date, out of, the paper as
+   a PDF or photos), see who handed in, open a submission, mark it by hand
+   (mark and comment), publish marks, reply to comments.
+5. **Attendance**: open a session and show its QR code on the phone for the
+   class to scan, mark present/late/absent quickly, approve or decline
+   absences parents reported.
+6. **Students**: search, a student's page (courses, marks, videos watched,
+   attendance, parent contact), give a parent their login, handle a
+   password-reset request.
+7. **Monitoring**: class watch report, exam stats (average, spread, retake
+   list), homework not handed in (and missed in a row), assistants' activity
+   (admins).
+8. **Omar, the chatbot**: the same chat as the website (for staff with "Use
+   Omar"), including its action cards that only run after Confirm.
+9. **Announcements**: send a push notification to a class.
+10. **Registrations**: approve students waiting from a class registration
+    form.
+
+## Left on the website (link out from the app)
+
+Paper builder and question bank, AI marking runs and scheme writing, WhatsApp
+linking and sending, staff and privileges, storage, traffic and system pages,
+topics editing, Google contacts export. They are rare, long, or need a big
+screen; the app opens the website page for them.
+
+## Milestones (once approved)
+
+- A1 Staff sign-in and the bridge for staff (server: staff tokens and the
+  admin API reachable through /api/v1/web with the website's checks; tests
+  that an assistant reaches only their classes and privileges).
+- A2 Today, Classes, Students (read).
+- A3 Add content (videos, PDFs).
+- A4 Homework and exams: create, submissions, mark by hand, publish.
+- A5 Attendance: session QR, quick marking, absence reports.
+- A6 Omar chat.
+- A7 Announcements, registrations, monitoring pages.
+
+## To check before A1
+
+- Whether the website's admin API routes need a CSRF token or a session
+  start time (as the parent portal did) when reached through the bridge.
+- Push notifications to staff (new submission, absence reported) would need
+  the server to send them; today staff are told on the website and WhatsApp.

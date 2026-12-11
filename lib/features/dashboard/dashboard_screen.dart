@@ -81,7 +81,10 @@ class DashboardScreen extends ConsumerWidget {
               loading: classes.isLoading,
               onTap: () => tab(1),
             ),
-            _UnreadTile(count: inbox.unreadCount, onTap: () => tab(3)),
+            _UnreadTile(
+              count: inbox.unreadCount,
+              onTap: () => Navigator.of(context).pushNamed('/notifications'),
+            ),
           ],
         ),
         if (classList.isNotEmpty)
@@ -129,7 +132,8 @@ class DashboardScreen extends ConsumerWidget {
           SectionCard(
             title: 'Recent Notifications',
             trailing: TextButton(
-              onPressed: () => tab(3),
+              onPressed: () =>
+                  Navigator.of(context).pushNamed('/notifications'),
               child: const Text('See all'),
             ),
             child: Column(

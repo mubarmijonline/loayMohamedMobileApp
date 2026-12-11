@@ -18,17 +18,60 @@ import 'library_repository.dart';
 /// courses, a section per course, a folder per topic, numbered within it,
 /// each with the top of its first page as its picture. A handout opens in the
 /// phone's own PDF viewer, as the website opens it on a phone.
-class SessionPdfsScreen extends ConsumerStatefulWidget {
+class SessionPdfsScreen extends ConsumerWidget {
   const SessionPdfsScreen({super.key, this.classId});
 
   /// Only this course's handouts (from a course page); all when null.
   final String? classId;
 
   @override
-  ConsumerState<SessionPdfsScreen> createState() => _SessionPdfsScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all =
+        (ref.watch(sessionPdfsProvider).valueOrNull ?? const <SessionPdf>[])
+            .where((p) => classId == null || p.classId == classId)
+            .length;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        leading: const AppBackButton(onDark: false),
+        leadingWidth: 64,
+      ),
+      body: PageScroll(
+        onRefresh: () => refreshSessionPdfs(ref),
+        children: [
+          BrandHero(
+            title: 'Session PDFs',
+            subtitle: classId == null
+                ? 'Every handout from your enrolled classes.'
+                : 'Every handout from this course.',
+            stat: all == 0 ? null : '$all handout${all == 1 ? '' : 's'}',
+          ),
+          SessionPdfsSection(classId: classId),
+        ],
+      ),
+    );
+  }
 }
 
-class _SessionPdfsScreenState extends ConsumerState<SessionPdfsScreen> {
+/// Pull to refresh for any page showing handouts.
+Future<void> refreshSessionPdfs(WidgetRef ref) async {
+  ref.invalidate(sessionPdfsProvider);
+  await ref.read(sessionPdfsProvider.future).catchError((_) => <SessionPdf>[]);
+}
+
+/// The handouts list on its own, for a page, a course tab or the Library:
+/// search, then a section per course and a folder per topic.
+class SessionPdfsSection extends ConsumerStatefulWidget {
+  const SessionPdfsSection({super.key, this.classId});
+
+  /// Only this course's handouts; all when null.
+  final String? classId;
+
+  @override
+  ConsumerState<SessionPdfsSection> createState() => _SessionPdfsSectionState();
+}
+
+class _SessionPdfsSectionState extends ConsumerState<SessionPdfsSection> {
   final _search = TextEditingController();
   String _q = '';
 
@@ -61,35 +104,52 @@ class _SessionPdfsScreenState extends ConsumerState<SessionPdfsScreen> {
       fallbackTopic: 'Handouts',
     );
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        leading: const AppBackButton(onDark: false),
-        leadingWidth: 64,
-      ),
-      body: PageScroll(
-        onRefresh: () async {
-          ref.invalidate(sessionPdfsProvider);
-          await ref
-              .read(sessionPdfsProvider.future)
-              .catchError((_) => <SessionPdf>[]);
-        },
+    final Widget body;
+    if (async.isLoading && !async.hasValue) {
+      body = const SkeletonBox(height: 260, radius: 16);
+    } else if (async.hasError && !async.hasValue) {
+      body = Glass(
+        child: ErrorStateView(
+          message: async.error is AppFailure
+              ? (async.error! as AppFailure).message
+              : 'The handouts could not be loaded.',
+          onRetry: () => ref.invalidate(sessionPdfsProvider),
+        ),
+      );
+    } else if (shown.isEmpty) {
+      body = Glass(
+        child: EmptyState(
+          title:
+              all.isEmpty ? 'No session PDFs yet' : 'No PDFs match your search',
+          message: all.isEmpty
+              ? 'Handouts your teacher shares with your classes will '
+                  'appear here.'
+              : 'Try another word, or clear the search.',
+          icon: Icons.picture_as_pdf_outlined,
+        ),
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BrandHero(
-            title: 'Session PDFs',
-            subtitle: widget.classId == null
-                ? 'Every handout from your enrolled classes.'
-                : 'Every handout from this course.',
-            stat: all.isEmpty
-                ? null
-                : '${all.length} handout${all.length == 1 ? '' : 's'}',
-          ),
+          for (final (i, shelf) in shelves.indexed) ...[
+            if (i > 0) const SizedBox(height: 16),
+            _CourseShelf(shelf: shelf),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (all.length > 3) ...[
           TextField(
             controller: _search,
             onChanged: (v) => setState(() => _q = v),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: 'Search…',
+              hintText: 'Search handouts…',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _q.isEmpty
                   ? null
@@ -103,34 +163,10 @@ class _SessionPdfsScreenState extends ConsumerState<SessionPdfsScreen> {
                     ),
             ),
           ),
-          if (async.isLoading && !async.hasValue)
-            const SkeletonBox(height: 260, radius: 16)
-          else if (async.hasError && !async.hasValue)
-            Glass(
-              child: ErrorStateView(
-                message: async.error is AppFailure
-                    ? (async.error! as AppFailure).message
-                    : 'The handouts could not be loaded.',
-                onRetry: () => ref.invalidate(sessionPdfsProvider),
-              ),
-            )
-          else if (shown.isEmpty)
-            Glass(
-              child: EmptyState(
-                title: all.isEmpty
-                    ? 'No session PDFs yet'
-                    : 'No PDFs match your search',
-                message: all.isEmpty
-                    ? 'Handouts your teacher shares with your classes will '
-                        'appear here.'
-                    : 'Try another word, or clear the search.',
-                icon: Icons.picture_as_pdf_outlined,
-              ),
-            )
-          else
-            for (final shelf in shelves) _CourseShelf(shelf: shelf),
+          const SizedBox(height: 16),
         ],
-      ),
+        body,
+      ],
     );
   }
 }

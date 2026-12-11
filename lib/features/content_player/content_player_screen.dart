@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/network/web_api.dart';
 import '../../core/providers.dart';
 import '../../core/security/playback_gate.dart';
 import '../../core/storage/kv_cache.dart';
@@ -14,8 +16,50 @@ import '../_shared/models.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../providers.dart';
 import '../student_repository.dart';
+import 'player_seek.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
+
+/// What the website's own player knows about a lesson and the app API does
+/// not: its course and topic (the cover) and, for a past paper video, where
+/// each question starts (`chapters`). From the website's embed through the
+/// bridge; null when that fails, which only costs those extras.
+class LessonExtras {
+  const LessonExtras({
+    this.className,
+    this.groupTitle,
+    this.chapters = const [],
+  });
+
+  final String? className;
+  final String? groupTitle;
+  final List<VideoChapter> chapters;
+
+  static LessonExtras fromJson(Object? data) {
+    final j = data is Map ? data : const {};
+    String? text(Object? v) {
+      final s = (v ?? '').toString().trim();
+      return s.isEmpty ? null : s;
+    }
+
+    return LessonExtras(
+      className: text(j['class_name']),
+      groupTitle: text(j['group_title']),
+      chapters: VideoChapter.listFrom(j['chapters']),
+    );
+  }
+}
+
+final lessonExtrasProvider =
+    FutureProvider.autoDispose.family<LessonExtras?, String>((ref, id) async {
+  try {
+    return await ref
+        .read(webApiProvider)
+        .get('content/$id/embed', LessonExtras.fromJson);
+  } catch (_) {
+    return null;
+  }
+});
 
 /// Plays remote video via the secure embed URL.
 /// - Uses the embed's own player UI (best UX with cross-origin iframes).
@@ -88,6 +132,16 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
   /// origin, a third-party iframe is not.
   String? _authHeader;
 
+  /// The student's speed, remembered on this device (any video).
+  double _speed = 1;
+
+  /// Drives the player from the question chips.
+  final _handle = PlayerHandle();
+
+  /// One player through a rotation: the same key in the portrait layout and
+  /// full screen, so turning the phone moves it rather than reloading it.
+  final _playerKey = GlobalKey();
+
   String? _buildResumeKey() {
     final uid = ref.read(authControllerProvider).user?.id ?? 'anon';
     return 'resume.$uid.${widget.contentId}';
@@ -117,6 +171,9 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
     _repo = ref.read(studentRepositoryProvider);
     _kv = ref.read(kvCacheProvider);
     _resumeKey = _buildResumeKey();
+    _speed = PlayerSpeed.valid(
+      double.tryParse(_kv?.getString(PlayerSpeed.storageKey) ?? ''),
+    );
     WidgetsBinding.instance.addObserver(this);
     _loadAuthHeader();
     WidgetsBinding.instance.addPostFrameCallback((_) => _enableProtection());
@@ -167,6 +224,7 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
     _saveLocalResume(_positionSeconds);
     _sendHeartbeat(force: true);
     _heartbeatTimer?.cancel();
+    _handle.dispose();
     // Deferred from _markSeen: refresh the counters now the student is heading
     // back to the screens that show them. Scheduled rather than inline,
     // because providers must not be invalidated mid-teardown.
@@ -212,9 +270,14 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
     final advanced = _positionSeconds - _lastHeartbeatPosition;
     int delta;
     if (advanced > 0) {
-      // Normal forward playback (or a forward seek). Count the seconds the
-      // playhead moved, capped at 60 so a big jump can't inflate watch time.
-      delta = advanced.clamp(0, 60);
+      // The website's rule: how far the playhead moved, capped by the clock
+      // times the speed (a forward jump is not watching, and 2x must not
+      // halve the student's progress) and at 60.
+      delta = PlayerSpeed.credit(
+        advancedSeconds: advanced,
+        wallSeconds: wall,
+        speed: _speed,
+      );
     } else if ((_playing || force) && advanced == 0 && _positionSeconds > 0) {
       // Playhead didn't report movement but we believe we're playing — fall
       // back to wall-clock so a stalled `timeupdate` doesn't zero out watch
@@ -445,6 +508,7 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
     required ContentEmbed embed,
     required String watermark,
     required int resumeFrom,
+    LessonExtras? extras,
   }) {
     final guard = ref.read(screenGuardProvider);
 
@@ -485,6 +549,19 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
         title: widget.title,
         poster: _poster(),
         onRetry: _reload,
+        initialSpeed: _speed,
+        onSpeedChanged: (s) {
+          _speed = s;
+          _kv?.setString(PlayerSpeed.storageKey, '$s');
+        },
+        handle: _handle,
+        // Behind a cover until Play, with the course and topic, as the
+        // website's player.
+        cover: PlayerCover(
+          title: widget.title ?? 'Lesson',
+          eyebrow: extras?.className,
+          subtitle: extras?.groupTitle,
+        ),
         // R2 first when the server offers it (milestone 75).
         linkSource: () {
           final StudentRepository repo =
@@ -524,6 +601,42 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
     required String watermark,
     required int resumeFrom,
   }) {
+    final extras =
+        ref.watch(lessonExtrasProvider(widget.contentId)).valueOrNull;
+    final video = _videoBox(
+      embed: embed,
+      watermark: watermark,
+      resumeFrom: resumeFrom,
+      extras: extras,
+    );
+    // Full screen, and the old embedded players: the video alone.
+    if (_fullscreen || embed.needsWebView) return video;
+    // Portrait: the video, then the lesson under it as the website lays it
+    // out (title, course and topic, the past paper's questions).
+    return ColoredBox(
+      color: AppTokens.dark.bg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(aspectRatio: 16 / 9, child: video),
+          Expanded(
+            child: _LessonPanel(
+              title: widget.title ?? 'Lesson',
+              extras: extras,
+              handle: _handle,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _videoBox({
+    required ContentEmbed embed,
+    required String watermark,
+    required int resumeFrom,
+    LessonExtras? extras,
+  }) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleChrome,
@@ -536,10 +649,14 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
           // no WebView, and therefore no Google chrome to lock down. Bunny and
           // Cloudflare are still iframes and get the full navigation
           // allowlist, injected hardening and control-strip overlay.
-          _buildPlayer(
-            embed: embed,
-            watermark: watermark,
-            resumeFrom: resumeFrom,
+          KeyedSubtree(
+            key: _playerKey,
+            child: _buildPlayer(
+              embed: embed,
+              watermark: watermark,
+              resumeFrom: resumeFrom,
+              extras: extras,
+            ),
           ),
 
           // Persistent fullscreen toggle, mirroring the back button.
@@ -671,6 +788,200 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Under the video in portrait: who teaches it, the lesson, its course and
+/// topic, and for a past paper video the questions to jump to, the one
+/// playing lit (website `QuestionJumps`).
+class _LessonPanel extends StatelessWidget {
+  const _LessonPanel({
+    required this.title,
+    required this.extras,
+    required this.handle,
+  });
+
+  final String title;
+  final LessonExtras? extras;
+  final PlayerHandle handle;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.dark;
+    final meta =
+        [extras?.className, extras?.groupTitle].whereType<String>().join(' · ');
+    final chapters = extras?.chapters ?? const <VideoChapter>[];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [t.surface, t.bg],
+        ),
+        border: Border(top: BorderSide(color: t.border)),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        children: [
+          Row(
+            children: [
+              Image.asset(
+                'assets/images/loay-logo-128-dark.webp',
+                height: 26,
+                excludeFromSemantics: true,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Mr. Loay Motawie',
+                style: TextStyle(
+                  color: t.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            title,
+            style: TextStyle(
+              color: t.text,
+              fontSize: 21,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+          ),
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(meta, style: TextStyle(color: t.textSecondary, fontSize: 14)),
+          ],
+          if (chapters.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            QuestionJumps(chapters: chapters, handle: handle),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "Whole video", "Q1 0:00", "Q2 3:20" ...: tap to jump there and play; the
+/// question playing is lit.
+class QuestionJumps extends StatelessWidget {
+  const QuestionJumps({
+    super.key,
+    required this.chapters,
+    required this.handle,
+  });
+
+  final List<VideoChapter> chapters;
+  final PlayerHandle handle;
+
+  static String _at(double seconds) {
+    final s = seconds.floor();
+    final m = s ~/ 60;
+    return '$m:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.dark;
+    return ListenableBuilder(
+      listenable: handle,
+      builder: (context, _) {
+        final at = VideoChapter.playing(chapters, handle.position);
+        Widget chip({
+          required String label,
+          String? time,
+          required bool lit,
+          required VoidCallback onTap,
+          String? semantics,
+        }) =>
+            Semantics(
+              button: true,
+              selected: lit,
+              label: semantics,
+              child: Material(
+                color: lit ? Brand.blue : t.surface2,
+                shape: StadiumBorder(
+                  side: BorderSide(color: lit ? Brand.blue : t.border),
+                ),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: lit ? Colors.white : t.text,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (time != null) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              time,
+                              style: TextStyle(
+                                color: lit
+                                    ? Colors.white.withValues(alpha: 0.8)
+                                    : t.textSecondary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Questions in this video',
+              style: TextStyle(
+                color: t.text,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                chip(
+                  label: 'Whole video',
+                  lit: at < 0,
+                  onTap: () => handle.seekTo(Duration.zero),
+                ),
+                for (final (i, c) in chapters.indexed)
+                  chip(
+                    label: c.label,
+                    time: _at(c.start),
+                    lit: i == at,
+                    semantics:
+                        '${c.label}${c.topic.isEmpty ? '' : ', ${c.topic}'}, at ${_at(c.start)}',
+                    onTap: () => handle.seekTo(
+                      Duration(milliseconds: (c.start * 1000).round()),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

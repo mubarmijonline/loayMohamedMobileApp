@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '../../core/design/app_back_button.dart';
+import '../../core/design/tokens.dart';
+import '../content_player/qr_clip_player_screen.dart';
+import 'classified.dart';
+
+/// Scan the QR code printed next to a question in a classified book and
+/// watch its solution (owner, 2026-12-11). The book's codes are links like
+/// `https://loaymotawie.com/q/<code>`; anything else gets a friendly word.
+class QrScanScreen extends StatefulWidget {
+  const QrScanScreen({super.key});
+
+  @override
+  State<QrScanScreen> createState() => _QrScanScreenState();
+}
+
+class _QrScanScreenState extends State<QrScanScreen> {
+  final _controller = MobileScannerController(
+    detectionSpeed: DetectionSpeed.noDuplicates,
+    formats: const [BarcodeFormat.qrCode],
+  );
+  bool _opening = false;
+  String? _notice;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onDetect(BarcodeCapture capture) async {
+    if (_opening) return;
+    for (final b in capture.barcodes) {
+      final raw = b.rawValue;
+      if (raw == null) continue;
+      final code = qrCodeFrom(raw);
+      if (code == null) {
+        setState(
+          () => _notice = "That QR code isn't one of the book's "
+              'question videos. Point at the code next to a question.',
+        );
+        return;
+      }
+      _opening = true;
+      await _controller.stop();
+      if (!mounted) return;
+      // The scanner page gives way to the video; Back returns where the
+      // student was before scanning.
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => QrClipPlayerScreen(code: code),
+        ),
+      );
+      return;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
+    final side = MediaQuery.sizeOf(context).shortestSide * 0.68;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        leading: const AppBackButton(),
+        leadingWidth: 64,
+        actions: [
+          IconButton(
+            tooltip: 'Torch',
+            color: Colors.white,
+            onPressed: _controller.toggleTorch,
+            icon: const Icon(Icons.flashlight_on_rounded),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: _onDetect,
+            errorBuilder: (context, error) => _ScannerError(error: error),
+          ),
+          // The frame to aim with; the camera reads the whole view anyway.
+          IgnorePointer(
+            child: Center(
+              child: Container(
+                width: side,
+                height: side,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: Colors.white, width: 3),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: MediaQuery.paddingOf(context).bottom + 32,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.62),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Scan a question\'s QR code',
+                    textAlign: TextAlign.center,
+                    style: text.titleMedium?.copyWith(color: Colors.white),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _notice ??
+                        'Point the camera at the code next to the question '
+                            'in your classified book.',
+                    textAlign: TextAlign.center,
+                    style: text.bodyMedium?.copyWith(
+                      color: _notice == null ? Colors.white70 : t.warning.line,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScannerError extends StatelessWidget {
+  const _ScannerError({required this.error});
+  final MobileScannerException error;
+
+  @override
+  Widget build(BuildContext context) {
+    final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
+    final text = Theme.of(context).textTheme;
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.no_photography_outlined,
+                color: Colors.white70,
+                size: 48,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                denied
+                    ? 'The camera is off for this app'
+                    : 'The camera could not start',
+                textAlign: TextAlign.center,
+                style: text.titleMedium?.copyWith(color: Colors.white),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                denied
+                    ? 'Allow the camera in Settings to scan the QR codes in '
+                        'your classified book.'
+                    : 'Close this page and try again.',
+                textAlign: TextAlign.center,
+                style: text.bodyMedium?.copyWith(color: Colors.white70),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

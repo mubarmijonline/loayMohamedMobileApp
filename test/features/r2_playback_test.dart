@@ -9,6 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:loay_mohamed_elearning/core/security/screen_guard.dart';
 import 'package:loay_mohamed_elearning/features/_shared/models.dart';
+import 'package:loay_mohamed_elearning/features/content_player/content_player_screen.dart';
+import 'package:loay_mohamed_elearning/features/content_player/player_seek.dart';
+import 'package:loay_mohamed_elearning/features/content_player/qr_clip_player_screen.dart';
 import 'package:loay_mohamed_elearning/features/content_player/r2_playback.dart';
 import 'package:loay_mohamed_elearning/features/content_player/secure_native_player.dart';
 // ignore: depend_on_referenced_packages
@@ -24,6 +27,7 @@ class _Player {
   final events = StreamController<VideoEvent>.broadcast();
   Duration position = Duration.zero;
   bool playing = false;
+  double speed = 1;
 }
 
 /// Records every player the widget opens, and lets a test fail one.
@@ -76,7 +80,8 @@ class _FakePlatform extends VideoPlayerPlatform {
   @override
   Future<void> setVolume(int playerId, double volume) async {}
   @override
-  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
+  Future<void> setPlaybackSpeed(int playerId, double speed) async =>
+      players[playerId]!.speed = speed;
   @override
   Future<void> seekTo(int playerId, Duration position) async =>
       players[playerId]!.position = position;
@@ -120,6 +125,9 @@ void main() {
     WidgetTester tester,
     Future<VideoLink?> Function() linkSource, {
     int startAt = 0,
+    double speed = 1,
+    PlayerCover? cover,
+    PlayerHandle? handle,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -130,6 +138,9 @@ void main() {
           screenGuard: ScreenGuard(),
           startAtSeconds: startAt,
           linkSource: linkSource,
+          initialSpeed: speed,
+          cover: cover,
+          handle: handle,
         ),
       ),
     );
@@ -317,5 +328,230 @@ void main() {
       reason: 'no R2 link, nothing to fall back from',
     );
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('speed, skip, cover and question jumps', () {
+    test('watch credit follows the website: clock times speed, at most 60', () {
+      expect(
+        PlayerSpeed.credit(advancedSeconds: 30, wallSeconds: 15, speed: 2),
+        30,
+      );
+      expect(
+        PlayerSpeed.credit(advancedSeconds: 30, wallSeconds: 15, speed: 1),
+        15,
+        reason: 'a forward jump is not watching',
+      );
+      expect(
+        PlayerSpeed.credit(advancedSeconds: 200, wallSeconds: 50, speed: 2),
+        60,
+      );
+      expect(
+        PlayerSpeed.credit(advancedSeconds: -5, wallSeconds: 15, speed: 1),
+        0,
+      );
+      expect(PlayerSpeed.valid(1.75), 1, reason: "not one of the website's");
+      expect(PlayerSpeed.label(1.25), '1.25x');
+      expect(PlayerSpeed.label(2), '2x');
+    });
+
+    test('chapters parse, and the one playing is found', () {
+      final c = VideoChapter.listFrom([
+        {'label': 'Q1', 'start': 0, 'end': 95.5, 'topic': 'Ratio'},
+        {'label': 'Q2', 'start': 95.5, 'end': 300},
+        {'label': '', 'start': 1},
+      ]);
+      expect(c.map((x) => x.label), ['Q1', 'Q2']);
+      expect(VideoChapter.playing(c, const Duration(seconds: 10)), 0);
+      expect(VideoChapter.playing(c, const Duration(seconds: 100)), 1);
+      expect(VideoChapter.playing(c, const Duration(seconds: 400)), -1);
+      final x = LessonExtras.fromJson({
+        'class_name': 'IGCSE A',
+        'group_title': ' ',
+        'chapters': [
+          {'label': 'Q1', 'start': 0, 'end': 10},
+        ],
+      });
+      expect(x.className, 'IGCSE A');
+      expect(x.groupTitle, isNull);
+      expect(x.chapters.single.label, 'Q1');
+    });
+
+    test('a QR clip reads the /q description and its R2 link', () {
+      final clip = QrClip.fromJson({
+        'code': '1Jan23RB06',
+        'title': 'Unit 1H, Jan 2023 R, Q6',
+        'question': {
+          'paper_line': '4MA1 · Paper 1H',
+          'heading': 'Question 6',
+          'session': 'January 2023',
+          'topic': 'Ratio',
+        },
+        'url': 'https://r2.test/c.mp4?sig=1',
+        'expires_in': 3600,
+        'stream': '/api/v1/student/qr/1Jan23RB06/stream',
+      });
+      expect(clip.heading, 'Question 6');
+      expect(clip.paperLine, '4MA1 · Paper 1H');
+      expect(clip.link?.url, 'https://r2.test/c.mp4?sig=1');
+      final bare = QrClip.fromJson({
+        'title': 'Some clip',
+        'url': null,
+        'expires_in': 0,
+        'stream': '/s',
+      });
+      expect(bare.heading, 'Some clip');
+      expect(bare.link, isNull);
+    });
+
+    testWidgets('the speed carries over a fresh R2 link', (tester) async {
+      var asked = 0;
+      await pumpPlayer(
+        tester,
+        () async {
+          asked++;
+          return VideoLink(
+            url: 'https://r2.test/a.mp4?sig=$asked',
+            expiresAt: DateTime.now().add(
+              asked == 1
+                  ? const Duration(minutes: 1)
+                  : const Duration(hours: 1),
+            ),
+          );
+        },
+        speed: 1.5,
+      );
+      await settle(tester);
+      expect(platform.players[1]!.speed, 1.5);
+      platform.players[1]!.position = const Duration(minutes: 3);
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(platform.players[2]!.playing, isTrue);
+      expect(
+        platform.players[2]!.speed,
+        1.5,
+        reason: 'a new player starts at 1x',
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the speed carries over a fallback to our server',
+        (tester) async {
+      await pumpPlayer(
+        tester,
+        () async => VideoLink(
+          url: 'https://r2.test/a.mp4?sig=1',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+        speed: 2,
+      );
+      await settle(tester);
+      platform.players[1]!.events.addError(
+        PlatformException(code: 'VideoError', message: 'HTTP 403'),
+      );
+      await settle(tester);
+      expect(Uri.parse(platform.players[2]!.uri).queryParameters['proxy'], '1');
+      expect(platform.players[2]!.speed, 2);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('skip buttons move 10 s and stop at the ends', (tester) async {
+      await pumpPlayer(tester, () async => null, startAt: 0);
+      await settle(tester);
+      final p = platform.players[1]!;
+      p.position = const Duration(seconds: 5);
+      await tester.pump(const Duration(milliseconds: 600));
+      // The controls' bottom row stays at the bottom: nothing in it may
+      // stretch and lift the seek bar over the buttons.
+      final seekTop = tester
+          .getTopLeft(
+            find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.slider == true,
+            ),
+          )
+          .dy;
+      expect(
+        seekTop,
+        greaterThan(
+          tester.getBottomLeft(find.byIcon(Icons.replay_10_rounded)).dy,
+        ),
+      );
+      await tester.tap(find.byIcon(Icons.replay_10_rounded));
+      await settle(tester);
+      expect(p.position, Duration.zero, reason: 'not before the start');
+      p.position = const Duration(minutes: 89, seconds: 55);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byIcon(Icons.forward_10_rounded));
+      await settle(tester);
+      expect(
+        p.position,
+        const Duration(minutes: 90),
+        reason: 'not past the end',
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('behind a cover it waits for Play', (tester) async {
+      await pumpPlayer(
+        tester,
+        () async => null,
+        cover: const PlayerCover(title: 'Circles', eyebrow: 'IGCSE A'),
+      );
+      await settle(tester);
+      final p = platform.players[1]!;
+      expect(p.playing, isFalse);
+      expect(find.text('Circles'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+      await settle(tester);
+      expect(p.playing, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a question chip jumps there and is lit', (tester) async {
+      final handle = PlayerHandle();
+      const chapters = [
+        VideoChapter(label: 'Q1', start: 0, end: 120),
+        VideoChapter(label: 'Q2', start: 120, end: 300),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                SizedBox(
+                  height: 220,
+                  child: SecureNativePlayer(
+                    embed: _embed(),
+                    watermark: 'Student',
+                    authHeader: 'Bearer secret',
+                    screenGuard: ScreenGuard(),
+                    linkSource: () async => null,
+                    handle: handle,
+                  ),
+                ),
+                QuestionJumps(chapters: chapters, handle: handle),
+              ],
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Q2'));
+      await settle(tester);
+      expect(platform.players[1]!.position, const Duration(seconds: 120));
+      expect(handle.position, const Duration(seconds: 120));
+      final lit = tester.widget<Semantics>(
+        find
+            .ancestor(
+              of: find.text('Q2'),
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.selected != null,
+              ),
+            )
+            .first,
+      );
+      expect(lit.properties.selected, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      handle.dispose();
+    });
   });
 }

@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../core/design/app_colors.dart';
+import '../../core/design/tokens.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/capture_event.dart';
 import '../../core/security/screen_guard.dart';
@@ -49,9 +49,25 @@ class SecureNativePlayer extends StatefulWidget {
     this.onEnded,
     this.onError,
     this.linkSource,
+    this.initialSpeed = 1,
+    this.onSpeedChanged,
+    this.cover,
+    this.handle,
   });
 
   final ContentEmbed embed;
+
+  /// The speed to start at (the student's last choice, [PlayerSpeed]).
+  final double initialSpeed;
+  final ValueChanged<double>? onSpeedChanged;
+
+  /// When set, the player waits behind this cover until Play, as the
+  /// website's player does; without it, it starts at once.
+  final PlayerCover? cover;
+
+  /// Lets the screen around the player jump to a question and follow the
+  /// place (past paper question chips).
+  final PlayerHandle? handle;
 
   /// Asks the server for a signed R2 link for this lesson; null means play
   /// the proxy. See [R2Playback]. Without it the proxy is always used.
@@ -98,6 +114,13 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   Alignment _wmSecondary = Alignment.bottomRight;
   final _rng = math.Random();
 
+  /// The speed, kept across every new player (R2 link swap, fallback):
+  /// video_player starts each new controller at 1x.
+  late double _speed = PlayerSpeed.valid(widget.initialSpeed);
+
+  /// Waiting behind [SecureNativePlayer.cover] for the first Play.
+  late bool _coverUp = widget.cover != null;
+
   /// Measures start-up, for the diagnostics in [_open] and [_onTick].
   final _clock = Stopwatch();
   bool _loggedFirstFrame = false;
@@ -106,6 +129,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.handle?._state = this;
     _listenToGuard();
     _startWatermarkDrift();
     _open();
@@ -180,7 +204,12 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       if (widget.startAtSeconds > 3) {
         await c.seekTo(Duration(seconds: widget.startAtSeconds));
       }
-      await c.play();
+      if (_speed != 1) await c.setPlaybackSpeed(_speed);
+      // Behind a cover the student starts it; otherwise it starts at once.
+      if (!_coverUp) {
+        await c.play();
+        _markPlaying();
+      }
       _opened = true;
       _r2Watch = Timer.periodic(const Duration(seconds: 5), (_) {
         final now = _controller;
@@ -243,7 +272,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     final old = _controller;
     // Before the first successful open there is nothing to keep: start
     // playing at the resume point, as [_open] would have.
-    final play = !_opened || _seeded;
+    final play = (!_opened && !_coverUp) || _seeded;
     try {
       await next.initialize();
       if (!mounted) {
@@ -258,6 +287,9 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
               seconds: widget.startAtSeconds > 3 ? widget.startAtSeconds : 0,
             );
       await next.seekTo(at);
+      // A new controller starts at 1x; the student's speed carries over
+      // (milestone 75: a reload keeps speed and place).
+      if (_speed != 1) await next.setPlaybackSpeed(_speed);
       if (play) await next.play();
       old?.removeListener(_onTick);
       await old?.pause();
@@ -359,6 +391,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       c.value.position.inSeconds,
       c.value.duration.inSeconds,
     );
+    widget.handle?._changed();
     if (c.value.position >= c.value.duration &&
         c.value.duration > Duration.zero) {
       widget.onEnded?.call();
@@ -404,8 +437,58 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     return Alignment(x, y);
   }
 
+  /// The student pressed Play on the cover.
+  Future<void> _start() async {
+    final c = _controller;
+    if (c == null) return;
+    setState(() => _coverUp = false);
+    await c.play();
+    _markPlaying();
+  }
+
+  /// Known to be playing from the moment it starts, not from the next
+  /// position update: a swap in the first half second must carry on playing
+  /// (and at the student's speed), and the heartbeat must count from here.
+  void _markPlaying() {
+    if (_seeded) return;
+    _seeded = true;
+    widget.onPlayingChanged?.call(true);
+  }
+
+  /// To [at], playing (a question chip, "Whole video").
+  Future<void> _jump(Duration at, {bool play = true}) async {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    if (_coverUp) setState(() => _coverUp = false);
+    await c.seekTo(at);
+    _lastPosition = at;
+    if (play && !c.value.isPlaying) {
+      await c.play();
+      _markPlaying();
+    }
+    widget.handle?._changed();
+  }
+
+  Future<void> _setSpeed(double speed) async {
+    final next = PlayerSpeed.valid(speed);
+    setState(() => _speed = next);
+    await _controller?.setPlaybackSpeed(next);
+    widget.onSpeedChanged?.call(next);
+    widget.handle?._changed();
+  }
+
+  @override
+  void didUpdateWidget(covariant SecureNativePlayer old) {
+    super.didUpdateWidget(old);
+    if (old.handle != widget.handle) {
+      if (old.handle?._state == this) old.handle?._state = null;
+      widget.handle?._state = this;
+    }
+  }
+
   @override
   void dispose() {
+    if (widget.handle?._state == this) widget.handle?._state = null;
     WidgetsBinding.instance.removeObserver(this);
     _watermarkTimer?.cancel();
     _r2Watch?.cancel();
@@ -441,8 +524,23 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
               gaplessPlayback: true,
             ),
 
-          if (ready && _blockedBy == null)
-            _Controls(controller: c, title: widget.title),
+          if (ready && _blockedBy == null && !_coverUp)
+            _Controls(
+              controller: c,
+              title: widget.title,
+              speed: _speed,
+              onSpeed: _setSpeed,
+            ),
+
+          if (ready && _blockedBy == null && _coverUp)
+            _Cover(
+              cover: widget.cover!,
+              poster: widget.poster,
+              resumeAt: widget.startAtSeconds > 3
+                  ? Duration(seconds: widget.startAtSeconds)
+                  : null,
+              onPlay: _start,
+            ),
 
           // Above the video, below nothing. Present in fullscreen because this
           // widget IS the fullscreen surface.
@@ -484,10 +582,17 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
 /// * **No sign of buffering** once playing. A stall now shows a spinner rather
 ///   than looking frozen.
 class _Controls extends StatefulWidget {
-  const _Controls({required this.controller, this.title});
+  const _Controls({
+    required this.controller,
+    required this.speed,
+    required this.onSpeed,
+    this.title,
+  });
 
   final VideoPlayerController controller;
   final String? title;
+  final double speed;
+  final ValueChanged<double> onSpeed;
 
   @override
   State<_Controls> createState() => _ControlsState();
@@ -726,26 +831,15 @@ class _ControlsState extends State<_Controls> {
                   minimum: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                   child: Stack(
                     children: [
-                      if (widget.title != null)
-                        Align(
-                          alignment: Alignment.topCenter,
-                          child: Padding(
-                            // Clears the screen's own back and fullscreen
-                            // buttons in the top corners.
-                            padding: const EdgeInsets.fromLTRB(52, 8, 52, 0),
-                            child: Text(
-                              widget.title!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          // Clears the screen's own back and fullscreen
+                          // buttons in the top corners.
+                          padding: const EdgeInsets.fromLTRB(56, 6, 56, 0),
+                          child: _TitleBar(title: widget.title),
                         ),
+                      ),
                       Center(
                         child: scrub != null
                             // While dragging, the target time is what matters.
@@ -782,6 +876,7 @@ class _ControlsState extends State<_Controls> {
                                       diameter: 72,
                                       label: v.isPlaying ? 'Pause' : 'Play',
                                       onTap: _playPause,
+                                      brand: true,
                                     ),
                                   const SizedBox(width: 28),
                                   _RoundButton(
@@ -811,6 +906,15 @@ class _ControlsState extends State<_Controls> {
                               ),
                             ),
                             _Clock(_fmt(duration)),
+                            const SizedBox(width: 6),
+                            _SpeedPill(
+                              speed: widget.speed,
+                              onSelected: (s) {
+                                widget.onSpeed(s);
+                                _poke();
+                              },
+                              onOpen: () => _hide?.cancel(),
+                            ),
                           ],
                         ),
                       ),
@@ -926,9 +1030,18 @@ class _SeekPainter extends CustomPainter {
           y + h / 2,
           Radius.circular(h / 2),
         );
-    canvas.drawRRect(bar(1), Paint()..color = const Color(0x40FFFFFF));
-    canvas.drawRRect(bar(buffered), Paint()..color = const Color(0x80FFFFFF));
-    canvas.drawRRect(bar(played), Paint()..color = AppColors.accent);
+    canvas.drawRRect(bar(1), Paint()..color = const Color(0x33FFFFFF));
+    canvas.drawRRect(bar(buffered), Paint()..color = const Color(0x66FFFFFF));
+    // The brand's blue, lit towards the playhead (the video is dark in both
+    // modes, so the dark-mode tokens).
+    final playedRect = bar(played);
+    canvas.drawRRect(
+      playedRect,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [Brand.blue, AppTokens.dark.primary],
+        ).createShader(playedRect.outerRect.inflate(1)),
+    );
     canvas.drawCircle(
       Offset(inset + w * played, y),
       active ? 10 : 7,
@@ -947,6 +1060,7 @@ class _RoundButton extends StatelessWidget {
     required this.diameter,
     required this.label,
     required this.onTap,
+    this.brand = false,
   });
 
   final IconData icon;
@@ -954,20 +1068,169 @@ class _RoundButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
+  /// The play button: the brand's blue, glowing a little.
+  final bool brand;
+
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
         label: label,
-        child: Material(
-          color: Colors.black.withValues(alpha: 0.35),
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox(
-              width: diameter,
-              height: diameter,
-              child: Icon(icon, color: Colors.white, size: diameter * 0.55),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: brand
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppTokens.dark.primary, Brand.blue],
+                  )
+                : null,
+            color: brand ? null : Colors.black.withValues(alpha: 0.38),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: brand ? 0.35 : 0.18),
+            ),
+            boxShadow: brand
+                ? [
+                    BoxShadow(
+                      color: Brand.blue.withValues(alpha: 0.55),
+                      blurRadius: 24,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                width: diameter,
+                height: diameter,
+                child: Icon(icon, color: Colors.white, size: diameter * 0.55),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// The title over the video, with the Loay mark (its dark-mode version: the
+/// video is dark whatever the app's mode).
+class _TitleBar extends StatelessWidget {
+  const _TitleBar({this.title});
+
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            'assets/images/loay-logo-128-dark.webp',
+            height: 22,
+            excludeFromSemantics: true,
+          ),
+          if (title != null) ...[
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                title!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+}
+
+/// "1x": the speed, which opens the choices (the website's six).
+class _SpeedPill extends StatelessWidget {
+  const _SpeedPill({
+    required this.speed,
+    required this.onSelected,
+    required this.onOpen,
+  });
+
+  final double speed;
+  final ValueChanged<double> onSelected;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        // Its own surface: the player may sit outside a Scaffold.
+        type: MaterialType.transparency,
+        child: _menu(),
+      );
+
+  Widget _menu() => PopupMenuButton<double>(
+        tooltip: 'Playback speed',
+        initialValue: speed,
+        onOpened: onOpen,
+        onSelected: onSelected,
+        color: AppTokens.dark.surface,
+        position: PopupMenuPosition.over,
+        itemBuilder: (_) => [
+          for (final s in PlayerSpeed.choices)
+            PopupMenuItem<double>(
+              value: s,
+              height: 44,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 22,
+                    child: s == speed
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: AppTokens.dark.primary,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    s == 1 ? 'Normal' : PlayerSpeed.label(s),
+                    style: TextStyle(
+                      color: AppTokens.dark.text,
+                      fontWeight:
+                          s == speed ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        // A 44 pt target that keeps its own size: a Container with an
+        // alignment would stretch to the whole player and push the seek bar
+        // up over the buttons.
+        child: SizedBox(
+          height: 44,
+          child: Align(
+            widthFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: speed == 1
+                    ? Colors.black.withValues(alpha: 0.38)
+                    : Brand.blue.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+              ),
+              child: Text(
+                PlayerSpeed.label(speed),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
           ),
         ),
@@ -1017,7 +1280,7 @@ class _Clock extends StatelessWidget {
   Widget build(BuildContext context) => Text(
         text,
         style: TextStyle(
-          color: emphasised ? AppColors.accent : Colors.white,
+          color: emphasised ? AppTokens.dark.primary : Colors.white,
           fontSize: 12.5,
           fontWeight: FontWeight.w600,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -1115,4 +1378,167 @@ class _NativePlayerError extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// What the cover before Play says, as the website's: the course, the video,
+/// and its topic.
+class PlayerCover {
+  const PlayerCover({required this.title, this.eyebrow, this.subtitle});
+
+  /// The course ("IGCSE Maths 4MA1 - Group A").
+  final String? eyebrow;
+  final String title;
+
+  /// The topic ("Circles").
+  final String? subtitle;
+}
+
+/// Lets the screen around a [SecureNativePlayer] drive it and follow it:
+/// jump to a question, change the speed, light the question playing.
+/// Attached by the player while it is on screen.
+class PlayerHandle extends ChangeNotifier {
+  _SecureNativePlayerState? _state;
+
+  /// Where the video is (the last healthy place).
+  Duration get position => _state?._lastPosition ?? Duration.zero;
+
+  bool get playing => _state?._seeded ?? false;
+
+  double get speed => _state?._speed ?? 1;
+
+  /// To [at], and playing.
+  Future<void> seekTo(Duration at) async => _state?._jump(at);
+
+  Future<void> setSpeed(double speed) async => _state?._setSpeed(speed);
+
+  void _changed() => notifyListeners();
+}
+
+/// The cover the player wears until Play: the lesson's picture dimmed under
+/// the brand's wash, the course, the title, the topic, and a big Play.
+class _Cover extends StatelessWidget {
+  const _Cover({
+    required this.cover,
+    required this.onPlay,
+    this.poster,
+    this.resumeAt,
+  });
+
+  final PlayerCover cover;
+  final ImageProvider? poster;
+  final Duration? resumeAt;
+  final VoidCallback onPlay;
+
+  static String _fmt(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final h = d.inHours;
+    final m = d.inMinutes % 60;
+    final s = d.inSeconds % 60;
+    return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.dark;
+    return Semantics(
+      button: true,
+      label: 'Play ${cover.title}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPlay,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (poster != null)
+              Image(image: poster!, fit: BoxFit.cover, gaplessPlayback: true),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Brand.navy.withValues(alpha: 0.92),
+                    const Color(0xCC071A33),
+                    Brand.blue.withValues(alpha: 0.55),
+                  ],
+                ),
+              ),
+            ),
+            SafeArea(
+              minimum: const EdgeInsets.fromLTRB(20, 56, 20, 16),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final small = box.maxHeight < 220;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (cover.eyebrow != null && !small)
+                        Text(
+                          cover.eyebrow!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: t.onHeroMuted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      Text(
+                        cover.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: t.onHero,
+                          fontSize: small ? 17 : 22,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                        ),
+                      ),
+                      if (cover.subtitle != null && !small)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            cover.subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                TextStyle(color: t.onHeroMuted, fontSize: 14),
+                          ),
+                        ),
+                      const Spacer(),
+                      Center(
+                        child: _RoundButton(
+                          icon: Icons.play_arrow_rounded,
+                          diameter: small ? 60 : 76,
+                          label: 'Play',
+                          onTap: onPlay,
+                          brand: true,
+                        ),
+                      ),
+                      if (resumeAt != null) ...[
+                        const SizedBox(height: 10),
+                        Center(
+                          child: Text(
+                            'Carries on from ${_fmt(resumeAt!)}',
+                            style: TextStyle(
+                              color: t.onHeroMuted,
+                              fontSize: 13,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
