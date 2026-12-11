@@ -284,10 +284,15 @@ class BrandHero extends StatelessWidget {
     this.subtitle,
     this.stat,
     this.portrait = true,
+    this.leading,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Above the title, inside the card (the sign-in page puts the logo and
+  /// Mr. Loay's name here).
+  final Widget? leading;
 
   /// The bold line under the subtitle: "6 lessons · 2 watched".
   final String? stat;
@@ -345,11 +350,22 @@ class BrandHero extends StatelessWidget {
                 ),
               ),
             Padding(
-              padding: EdgeInsets.fromLTRB(24, 26, portrait ? 128 : 24, 26),
+              // With a leading row it heads a page that must fit one screen
+              // (sign-in), so it sits tighter.
+              padding: EdgeInsets.fromLTRB(
+                24,
+                leading != null ? 16 : 26,
+                portrait ? 128 : 24,
+                leading != null ? 18 : 26,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (leading != null) ...[
+                    leading!,
+                    const SizedBox(height: 14),
+                  ],
                   Text(
                     title,
                     // Two lines beside the photo on a phone, as on the website.
@@ -363,7 +379,7 @@ class BrandHero extends StatelessWidget {
                     ),
                   ),
                   if (subtitle != null) ...[
-                    const SizedBox(height: 10),
+                    SizedBox(height: leading != null ? 4 : 10),
                     Text(
                       subtitle!,
                       style: text.bodyLarge?.copyWith(color: t.onHeroMuted),
