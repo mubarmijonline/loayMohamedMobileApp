@@ -68,7 +68,7 @@ dependencies:
   crypto: ^3.0.3
 
   # Misc
-  secure_application: ^4.0.0
+  secure_application: ^4.1.0
   package_info_plus: ^8.0.0
   device_info_plus: ^10.1.0
 
@@ -82,8 +82,6 @@ dev_dependencies:
   freezed: ^2.5.2
   json_serializable: ^6.8.0
   riverpod_generator: ^2.4.0
-  custom_lint: ^0.6.4
-  riverpod_lint: ^2.3.10
   mocktail: ^1.0.4
   flutter_launcher_icons: ^0.14.1
 
