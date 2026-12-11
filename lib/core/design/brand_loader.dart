@@ -242,6 +242,7 @@ class BrandLoader extends StatefulWidget {
     super.key,
     this.size = 44,
     this.color,
+    this.colors,
     this.semanticLabel,
   });
 
@@ -250,6 +251,10 @@ class BrandLoader extends StatefulWidget {
   /// One colour for the whole mark (on video, photos or buttons); the
   /// logo's own colours when null.
   final Color? color;
+
+  /// The logo's colours to use whatever the theme (on a white disc in dark
+  /// mode, the light logo).
+  final LogoColors? colors;
   final String? semanticLabel;
 
   @override
@@ -271,9 +276,10 @@ class _BrandLoaderState extends State<BrandLoader>
 
   @override
   Widget build(BuildContext context) {
-    final colors = widget.color == null
-        ? LogoColors.of(context)
-        : LogoColors.mono(widget.color!);
+    final colors = widget.colors ??
+        (widget.color == null
+            ? LogoColors.of(context)
+            : LogoColors.mono(widget.color!));
     return Semantics(
       label: widget.semanticLabel ?? 'Loading',
       child: SizedBox(

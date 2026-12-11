@@ -164,7 +164,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               children: [
                                 _RoleToggle(
                                   role: _role,
-                                  onChanged: (r) => setState(() => _role = r),
+                                  onChanged: (r) {
+                                    // Fresh settings for the parent's form
+                                    // (the app may have opened offline).
+                                    if (r == _RoleTab.parent) {
+                                      ref.invalidate(signInOptionsProvider);
+                                    }
+                                    setState(() => _role = r);
+                                  },
                                 ),
                                 const SizedBox(height: 12),
                                 if (!parent) ...[

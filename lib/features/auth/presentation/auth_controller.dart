@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -46,14 +49,19 @@ class AuthState extends Equatable {
   List<Object?> get props => [status, user, error, loading];
 }
 
-/// How sign-in works today (the server's switches); the defaults (parents
-/// by code, no code after a password) when it cannot be reached.
+/// How sign-in works today (the server's switches). Offline, each platform
+/// falls back to what its store build uses (Android: parents by password;
+/// iPhone: by code, as App Review knows it), and the answer is asked for
+/// again a few seconds later rather than kept: opened without internet, the
+/// app showed Android parents the code sign-in (owner, 2026-12-11).
 final signInOptionsProvider = FutureProvider.autoDispose<SignInOptions>(
   (ref) async {
     try {
       return await ref.read(authRepositoryProvider).options();
     } catch (_) {
-      return const SignInOptions();
+      final retry = Timer(const Duration(seconds: 5), ref.invalidateSelf);
+      ref.onDispose(retry.cancel);
+      return SignInOptions(parentPassword: !Platform.isIOS);
     }
   },
 );

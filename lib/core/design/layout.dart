@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'surfaces.dart';
+import 'brand_loader.dart';
 import 'tokens.dart';
 
 /// Layout pieces every revamped screen uses, so phone and tablet behave the
@@ -52,10 +53,79 @@ class PageScroll extends StatelessWidget {
     );
     final refresh = onRefresh;
     if (refresh == null) return list;
-    return RefreshIndicator(
-      onRefresh: refresh,
-      edgeOffset: pad.top,
-      child: list,
+    return BrandRefresh(onRefresh: refresh, top: pad.top, child: list);
+  }
+}
+
+/// Pull to refresh with the moving Loay mark in place of the spinning
+/// circle: it drops in on a white disc as the page is pulled and keeps
+/// moving until the refresh is done.
+class BrandRefresh extends StatefulWidget {
+  const BrandRefresh({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.top = 0,
+  });
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+
+  /// Where the page's content starts (under a glass app bar).
+  final double top;
+
+  @override
+  State<BrandRefresh> createState() => _BrandRefreshState();
+}
+
+class _BrandRefreshState extends State<BrandRefresh> {
+  RefreshIndicatorStatus? _status;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final shown = _status != null && _status != RefreshIndicatorStatus.done;
+    return Stack(
+      children: [
+        RefreshIndicator.noSpinner(
+          onRefresh: widget.onRefresh,
+          onStatusChange: (s) {
+            if (mounted && s != _status) setState(() => _status = s);
+          },
+          child: widget.child,
+        ),
+        Positioned(
+          top: widget.top + 14,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: AnimatedScale(
+                scale: shown ? 1 : 0.4,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutBack,
+                child: AnimatedOpacity(
+                  opacity: shown ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: t.shadow2,
+                    ),
+                    child: shown
+                        ? const BrandLoader(colors: LogoColors.light)
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

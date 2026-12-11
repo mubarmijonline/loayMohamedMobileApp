@@ -307,7 +307,17 @@ class _CodeBoxesState extends State<CodeBoxes>
     return Semantics(
       label: 'Verification code, ${text.length} of ${widget.length} digits',
       child: GestureDetector(
-        onTap: () => widget.focusNode.requestFocus(),
+        behavior: HitTestBehavior.opaque,
+        // Android's Back hides the keyboard but leaves the field focused, so
+        // asking for focus again did nothing and the code could not be typed.
+        // Already focused: show the keyboard; else focus (which shows it).
+        onTap: () {
+          if (widget.focusNode.hasFocus) {
+            SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+          } else {
+            widget.focusNode.requestFocus();
+          }
+        },
         child: Stack(
           alignment: Alignment.center,
           children: [

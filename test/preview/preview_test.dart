@@ -25,6 +25,7 @@ import 'package:loay_mohamed_elearning/features/assignments/assignment_detail_sc
 import 'package:loay_mohamed_elearning/features/auth/presentation/auth_controller.dart';
 import 'package:loay_mohamed_elearning/features/assignments/assignments_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/login_screen.dart';
+import 'package:loay_mohamed_elearning/features/onboarding/onboarding_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/parent_otp_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/register_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/splash_screen.dart';
@@ -491,6 +492,8 @@ void main() {
     'exam': () => const AssignmentDetailScreen(id: 'a3'),
     'homework': () => const AssignmentDetailScreen(id: 'a1'),
     'exams-list': () => const AssignmentsScreen(type: 'quiz'),
+    'onboarding-student': () => const OnboardingScreen(parent: false),
+    'onboarding-parent': () => const OnboardingScreen(parent: true),
     'login': () => const LoginScreen(),
     'sign-in-code': () => const ParentOtpScreen(
           phone: '+201001234562',

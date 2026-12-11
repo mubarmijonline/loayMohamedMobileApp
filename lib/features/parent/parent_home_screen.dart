@@ -15,6 +15,7 @@ import 'portal/models.dart';
 import 'portal/profile_screen.dart';
 import 'portal/repository.dart';
 import 'portal/widgets.dart';
+import '../../core/design/brand_loader.dart';
 
 /// Parent home, as the website's parent portal: a welcome, then each child
 /// as a card that opens their page. A parent with details missing fills them
@@ -46,6 +47,16 @@ class ParentHomeScreen extends ConsumerWidget {
             ),
         ];
     final missing = mine?.missing ?? const <String>[];
+
+    // Until the website answers, the moving mark: showing the children list
+    // and then jumping to the one child's page read as a glitch.
+    if (mine == null && me.isLoading) {
+      return const Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: ParentHomeBar(),
+        body: Center(child: BrandLoader(size: 72)),
+      );
+    }
 
     // One child: their page is the home; there is nothing to choose.
     if (mine != null && missing.isEmpty && children.length == 1) {
@@ -158,16 +169,37 @@ class ParentHomeBar extends ConsumerWidget implements PreferredSizeWidget {
             MaterialPageRoute(builder: (_) => const ParentProfileScreen()),
           ),
         ),
-        IconButton(
-          tooltip: 'Privacy policy',
-          icon: const Icon(Icons.privacy_tip_outlined),
-          onPressed: () => LegalLinks.open(context, LegalLinks.privacyPolicy),
-        ),
-        IconButton(
-          tooltip: 'Sign out',
-          icon: const Icon(Icons.logout_rounded),
-          // Navigation to /login is handled centrally in app.dart.
-          onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+        // Privacy and sign-out in a menu: as icons, four buttons left too
+        // little room and cut off Mr. Loay's name.
+        PopupMenuButton<String>(
+          tooltip: 'More',
+          icon: const Icon(Icons.more_vert_rounded),
+          onSelected: (v) {
+            if (v == 'privacy') {
+              LegalLinks.open(context, LegalLinks.privacyPolicy);
+            } else if (v == 'signout') {
+              // Navigation to the sign-in page is handled centrally.
+              ref.read(authControllerProvider.notifier).logout();
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: 'privacy',
+              child: ListTile(
+                leading: Icon(Icons.privacy_tip_outlined),
+                title: Text('Privacy policy'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            PopupMenuItem(
+              value: 'signout',
+              child: ListTile(
+                leading: Icon(Icons.logout_rounded),
+                title: Text('Sign out'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ],
         ),
         const SizedBox(width: 4),
       ],

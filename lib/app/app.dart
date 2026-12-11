@@ -21,6 +21,7 @@ import '../features/library/past_papers_screen.dart';
 import '../features/library/qr_scan_screen.dart';
 import '../features/library/session_pdfs_screen.dart';
 import '../features/notifications/notifications_screen.dart';
+import '../features/onboarding/onboarding_screen.dart';
 import '../features/notifications/push_service.dart';
 import '../features/parent/first_password_screen.dart';
 import '../features/parent/parent_home_screen.dart';
@@ -474,12 +475,18 @@ class _RootHome extends ConsumerWidget {
     // password if they are still on the school's (the portal refuses
     // everything until then).
     if (user != null && user.isParent) {
-      return user.mustChangePassword
-          ? const ParentFirstPasswordScreen()
-          : const ParentHomeScreen();
+      if (user.mustChangePassword) return const ParentFirstPasswordScreen();
+      // The tour, once per phone, before the first home.
+      if (!ref.watch(onboardingSeenProvider('parent'))) {
+        return const OnboardingScreen(parent: true);
+      }
+      return const ParentHomeScreen();
     }
     if (user != null && !user.isProfileComplete) {
       return const CompleteProfileScreen();
+    }
+    if (!ref.watch(onboardingSeenProvider('student'))) {
+      return const OnboardingScreen(parent: false);
     }
     return const AppShell();
   }
