@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/assets.dart';
 import '../../core/design/brand_loader.dart';
+import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/providers.dart';
 
@@ -12,9 +14,11 @@ import '../../core/providers.dart';
 /// remembered per kind of account, so a parent who later signs in as a
 /// student still gets the student tour.
 ///
-/// Students get a calm dark page with one large maths symbol drifting
-/// behind; parents a plain page in the app's colours (owner: "calmer and
-/// cooler for students, simpler for parents").
+/// Each page shows a small working piece of the app on the website's blue
+/// card (graph paper, Mr. Loay's photo on the first page) rather than an
+/// icon: a video filling its bar, a book question being scanned, a paper
+/// ticked and marked in red pen. Students get the moving pieces; parents a
+/// plainer, gentler version (owner, 2026-12-12).
 final onboardingSeenProvider = StateProvider.family<bool, String>(
   (ref, kind) => ref.read(kvCacheProvider).getBool(_key(kind)),
 );
@@ -23,97 +27,92 @@ String _key(String kind) => 'onboarding_seen_v1_$kind';
 
 const _navy = Color(0xFF143864);
 const _blue = Color(0xFF1074D2);
-const _sky = Color(0xFF7DB9F5);
+const _ink = Color(0xFF1B2433);
+const _muted = Color(0xFF6B7585);
+const _rule = Color(0xFFE6EAF0);
+const _redPen = Color(0xFFD93025);
+const _green = Color(0xFF1E9E5A);
+const _amber = Color(0xFFE59A12);
+
+enum _Scene { welcome, video, scan, marked, alerts, child, attendance, reports }
 
 class _Page {
-  const _Page(this.icon, this.title, this.body,
-      {this.points = const [], this.symbol = ''});
-  final IconData icon;
+  const _Page(this.scene, this.title, this.body);
+  final _Scene scene;
   final String title;
   final String body;
-  final List<String> points;
-  final String symbol;
 }
 
 const _student = [
   _Page(
-    Icons.space_dashboard_rounded,
-    'Your classes, in one place',
-    'Home shows your courses, what is due and how your last exam went.',
-    points: ['What is new and what is due', 'A countdown to your exams'],
-    symbol: 'π',
+    _Scene.welcome,
+    'Welcome to Mr. Loay\'s class',
+    'Your lessons, homework and exams, all in one app.',
   ),
   _Page(
-    Icons.play_circle_rounded,
-    'Every lesson, ready to watch',
-    'Videos, session PDFs, past papers and classified questions, by course.',
-    points: [
-      'Picks up where you left off',
-      'Change the speed, skip 10 seconds'
-    ],
-    symbol: '∫',
+    _Scene.video,
+    'Lessons that remember you',
+    'Videos pick up where you stopped. Change the speed, or skip back 10 seconds.',
   ),
   _Page(
-    Icons.qr_code_scanner_rounded,
-    'Scan it',
-    'The scanner in the Library does two things.',
-    points: [
-      'A question in your classified book: watch its solution',
-      'The code on the class screen: you are checked in'
-    ],
-    symbol: '√',
+    _Scene.scan,
+    'Scan a question, watch the solution',
+    'Point the Library scanner at your classified book. In class, scan the screen to check in.',
   ),
   _Page(
-    Icons.assignment_turned_in_rounded,
+    _Scene.marked,
     'Hand in, get it back marked',
-    'Send homework and exams as photos or a PDF from your phone.',
-    points: ['Your marked paper with comments', 'Your marks from exam to exam'],
-    symbol: 'Σ',
+    'Send homework as photos or a PDF. Your paper comes back marked, with comments.',
   ),
   _Page(
-    Icons.notifications_active_rounded,
+    _Scene.alerts,
     'Never miss a thing',
-    'You are told about new lessons, homework, marks and announcements.',
-    points: ['Light or dark: you choose in Profile'],
-    symbol: '∞',
+    'New lessons, marks and announcements, the moment they are out.',
   ),
 ];
 
 const _parent = [
   _Page(
-    Icons.family_restroom_rounded,
+    _Scene.welcome,
+    'Follow your child with Mr. Loay',
+    'Marks, homework and attendance, as soon as they happen.',
+  ),
+  _Page(
+    _Scene.child,
     'Your child at a glance',
-    'Their courses, their latest mark and what is due, on one page.',
+    'Their courses, latest mark and what is due, on one page.',
   ),
   _Page(
-    Icons.fact_check_rounded,
-    'Exams and homework',
-    'Every mark and teacher\'s note as soon as it is published, and what was handed in.',
+    _Scene.attendance,
+    'Every lesson accounted for',
+    'Present, late or absent. You can tell us about an absence.',
   ),
   _Page(
-    Icons.event_available_rounded,
-    'Attendance',
-    'Present, late or absent for every lesson. You can tell us about an absence.',
-  ),
-  _Page(
-    Icons.notifications_active_rounded,
+    _Scene.reports,
     'Reports and news',
-    'Progress reports to download, and a notification when there is news.',
+    'Download progress reports, and get a notification when there is news.',
   ),
 ];
 
 class OnboardingScreen extends ConsumerStatefulWidget {
-  const OnboardingScreen({super.key, required this.parent});
+  const OnboardingScreen({
+    super.key,
+    required this.parent,
+    this.initialPage = 0,
+  });
 
   final bool parent;
+
+  /// Previews open on a given page.
+  final int initialPage;
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  final _pager = PageController();
-  int _page = 0;
+  late final _pager = PageController(initialPage: widget.initialPage);
+  late int _page = widget.initialPage;
 
   List<_Page> get _pages => widget.parent ? _parent : _student;
   bool get _last => _page == _pages.length - 1;
@@ -135,7 +134,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       _finish();
     } else {
       _pager.nextPage(
-        duration: const Duration(milliseconds: 450),
+        duration: const Duration(milliseconds: 480),
         curve: Curves.easeOutCubic,
       );
     }
@@ -145,424 +144,307 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// page away.
   double _offset(int i) {
     final p = _pager.hasClients && _pager.position.haveDimensions
-        ? (_pager.page ?? 0)
+        ? (_pager.page ?? _page.toDouble())
         : _page.toDouble();
     return (i - p).clamp(-1.0, 1.0);
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.parent ? _parentTour(context) : _studentTour(context);
-
-  // -- Students: calm and dark ----------------------------------------------
-
-  Widget _studentTour(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    return Scaffold(
-      backgroundColor: const Color(0xFF081A31),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF0F2C52), Color(0xFF081A31)],
-              ),
-            ),
-          ),
-          const CustomPaint(painter: _Grid()),
-          // One big symbol per page, sliding slower than the page.
-          AnimatedBuilder(
-            animation: _pager,
-            builder: (_, __) => Stack(
-              children: [
-                for (var i = 0; i < _pages.length; i++)
-                  if (_offset(i).abs() < 1)
-                    Positioned(
-                      right: -40 + _offset(i) * -120,
-                      top: 70,
-                      child: Opacity(
-                        opacity: 1 - _offset(i).abs(),
-                        child: _Drift(
-                          still: still,
-                          child: Text(
-                            _pages[i].symbol,
-                            style: const TextStyle(
-                              fontFamily: 'GoogleSans',
-                              fontSize: 320,
-                              height: 1,
-                              color: Color(0x12FFFFFF),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
-          // A soft blue light, high on the left.
-          const Positioned(
-            left: -120,
-            top: -80,
-            width: 420,
-            height: 420,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  colors: [Color(0x552B8CFF), Color(0x002B8CFF)],
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < _pages.length; i++)
-                            Expanded(
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 350),
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 3),
-                                height: 3,
-                                decoration: BoxDecoration(
-                                  color: i <= _page
-                                      ? Colors.white
-                                      : Colors.white24,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 14, 12, 0),
-                      child: Row(
-                        children: [
-                          const _LogoTile(size: 30),
-                          const Spacer(),
-                          if (!_last)
-                            TextButton(
-                              onPressed: _finish,
-                              style: TextButton.styleFrom(
-                                  foregroundColor: Colors.white70),
-                              child: const Text('Skip'),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: PageView.builder(
-                        controller: _pager,
-                        itemCount: _pages.length,
-                        onPageChanged: (i) => setState(() => _page = i),
-                        itemBuilder: (_, i) => AnimatedBuilder(
-                          animation: _pager,
-                          builder: (_, child) {
-                            final o = _offset(i);
-                            // The words lag a little behind the swipe.
-                            return Opacity(
-                              opacity: (1 - o.abs() * 1.4).clamp(0.0, 1.0),
-                              child: Transform.translate(
-                                  offset: Offset(o * 60, 0), child: child),
-                            );
-                          },
-                          child: _StudentPage(
-                              page: _pages[i], index: i, total: _pages.length),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: FilledButton(
-                          onPressed: _next,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: _navy,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(27)),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                _last ? 'Let\'s go' : 'Next',
-                                style: text.titleSmall?.copyWith(
-                                    color: _navy, fontWeight: FontWeight.w700),
-                              ),
-                              const SizedBox(width: 8),
-                              const Icon(Icons.arrow_forward_rounded, size: 20),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // -- Parents: plain and simple --------------------------------------------
-
-  Widget _parentTour(BuildContext context) {
+  Widget build(BuildContext context) {
     final t = context.tokens;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: t.bg,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 12, 0),
-                  child: Row(
-                    children: [
-                      const _LogoTile(size: 30),
-                      const Spacer(),
-                      if (!_last)
-                        TextButton(
-                            onPressed: _finish, child: const Text('Skip')),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: PageView.builder(
-                    controller: _pager,
-                    itemCount: _pages.length,
-                    onPageChanged: (i) => setState(() => _page = i),
-                    itemBuilder: (_, i) {
-                      final p = _pages[i];
-                      return LayoutBuilder(
-                        builder: (context, box) => SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(horizontal: 32),
-                          child: ConstrainedBox(
-                            constraints:
-                                BoxConstraints(minHeight: box.maxHeight),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 132,
-                                  height: 132,
-                                  decoration: BoxDecoration(
-                                    color: t.primary.withValues(alpha: 0.1),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child:
-                                      Icon(p.icon, size: 60, color: t.primary),
-                                ),
-                                const SizedBox(height: 32),
-                                Text(
-                                  p.title,
-                                  textAlign: TextAlign.center,
-                                  style: text.headlineSmall?.copyWith(
-                                      color: t.text,
-                                      fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  p.body,
-                                  textAlign: TextAlign.center,
-                                  style: text.bodyLarge?.copyWith(
-                                      color: t.textSecondary, height: 1.45),
-                                ),
-                              ],
-                            ),
+      body: MathsBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+                    child: Row(
+                      children: [
+                        const BrandIntro(size: 30),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Loay Motawie',
+                          style: text.titleSmall?.copyWith(
+                            color: t.text,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < _pages.length; i++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: i == _page ? 22 : 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: i == _page ? t.primary : t.border,
-                          borderRadius: BorderRadius.circular(8),
+                        const Spacer(),
+                        AnimatedOpacity(
+                          opacity: _last ? 0 : 1,
+                          duration: const Duration(milliseconds: 200),
+                          child: TextButton(
+                            onPressed: _last ? null : _finish,
+                            child: const Text('Skip'),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: _next,
-                      child: Text(_last ? 'Get started' : 'Next'),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: PageView.builder(
+                      controller: _pager,
+                      itemCount: _pages.length,
+                      onPageChanged: (i) => setState(() => _page = i),
+                      itemBuilder: (_, i) => _pageAt(context, i),
+                    ),
+                  ),
+                  _controls(context),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
-}
 
-/// A student page: the feature's icon on a blue tile, its number, the
-/// words, and two short points. Left-aligned, low on the screen.
-class _StudentPage extends StatelessWidget {
-  const _StudentPage(
-      {required this.page, required this.index, required this.total});
-
-  final _Page page;
-  final int index;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _pageAt(BuildContext context, int i) {
+    final t = context.tokens;
     final text = Theme.of(context).textTheme;
+    final page = _pages[i];
     return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: box.maxHeight),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF3D9BFF), _blue],
+      builder: (context, box) {
+        // The card takes what the words leave.
+        final stage = (box.maxHeight - 170).clamp(190.0, 420.0);
+        return SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: AnimatedBuilder(
+            animation: _pager,
+            builder: (_, __) {
+              final o = _offset(i);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: stage,
+                    width: double.infinity,
+                    child: _Stage(
+                      // The piece inside drifts against the swipe: depth.
+                      shift: o * 40,
+                      child: _scene(page.scene, active: i == _page),
+                    ),
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                        color: Color(0x662B8CFF),
-                        blurRadius: 28,
-                        offset: Offset(0, 10)),
-                  ],
-                ),
-                child: Icon(page.icon, size: 34, color: Colors.white),
-              ),
-              const SizedBox(height: 26),
-              Text(
-                '${(index + 1).toString().padLeft(2, '0')} / ${total.toString().padLeft(2, '0')}',
-                style: text.labelMedium?.copyWith(
-                    color: _sky,
-                    letterSpacing: 1.5,
-                    fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                page.title,
-                style: text.headlineMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    height: 1.15),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                page.body,
-                style: text.bodyLarge
-                    ?.copyWith(color: Colors.white70, height: 1.45),
-              ),
-              const SizedBox(height: 18),
-              for (final p in page.points)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        margin: const EdgeInsets.only(top: 8, right: 12),
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(
-                            color: _sky, shape: BoxShape.circle),
+                  const SizedBox(height: 24),
+                  // The words follow a little behind the card.
+                  Transform.translate(
+                    offset: Offset(o * 70, 0),
+                    child: Opacity(
+                      opacity: (1 - o.abs() * 1.6).clamp(0.0, 1.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            page.title,
+                            style: text.headlineSmall?.copyWith(
+                              color: t.text,
+                              fontWeight: FontWeight.w500,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            page.body,
+                            style: text.bodyLarge?.copyWith(
+                              color: t.textSecondary,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
                       ),
-                      Expanded(
-                        child: Text(p,
-                            style:
-                                text.bodyMedium?.copyWith(color: Colors.white)),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              const SizedBox(height: 28),
-            ],
+                ],
+              );
+            },
           ),
+        );
+      },
+    );
+  }
+
+  Widget _scene(_Scene s, {required bool active}) => switch (s) {
+        _Scene.welcome => _Welcome(active: active, parent: widget.parent),
+        _Scene.video => _VideoScene(active: active),
+        _Scene.scan => _ScanScene(active: active),
+        _Scene.marked => _MarkedScene(active: active),
+        _Scene.alerts => _AlertsScene(active: active),
+        _Scene.child => _ChildScene(active: active),
+        _Scene.attendance => _AttendanceScene(active: active),
+        _Scene.reports => _ReportsScene(active: active),
+      };
+
+  /// Dots on the left, the button on the right; on the last page the
+  /// button opens out to the full width.
+  Widget _controls(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            AnimatedSize(
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+              child: _last
+                  ? const SizedBox.shrink()
+                  : Row(
+                      children: [
+                        for (var i = 0; i < _pages.length; i++)
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeOutCubic,
+                            margin: const EdgeInsets.only(right: 6),
+                            width: i == _page ? 22 : 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: i == _page
+                                  ? t.primary
+                                  : t.textSecondary.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            const Spacer(),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutCubic,
+              width: _last ? box.maxWidth : 132,
+              height: 52,
+              child: FilledButton(
+                onPressed: _next,
+                style: FilledButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  shape: const StadiumBorder(),
+                ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: Text(
+                    _last
+                        ? (widget.parent ? 'Get started' : 'Start learning')
+                        : 'Next',
+                    key: ValueKey(_last),
+                    maxLines: 1,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// The logo, moving, on a small white tile.
-class _LogoTile extends StatelessWidget {
-  const _LogoTile({required this.size});
+// -- The blue card ------------------------------------------------------------
 
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: BrandIntro(size: size, colors: LogoColors.light),
-      );
-}
-
-/// A slow sway and rise: barely there, never still.
-class _Drift extends StatefulWidget {
-  const _Drift({required this.child, required this.still});
+/// The website's hero card: navy to blue, graph paper, a soft light top
+/// right. [child] is drawn on a 300 x 260 canvas, scaled to fit.
+class _Stage extends StatelessWidget {
+  const _Stage({required this.child, this.shift = 0});
 
   final Widget child;
-  final bool still;
+  final double shift;
 
   @override
-  State<_Drift> createState() => _DriftState();
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: DecoratedBox(
+        decoration: BoxDecoration(gradient: t.heroGradient),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const CustomPaint(painter: _Grid()),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0.8, -1.1),
+                  radius: 0.95,
+                  colors: [Color(0x22FFFFFF), Color(0x00FFFFFF)],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Transform.translate(
+                offset: Offset(shift, 0),
+                child: FittedBox(
+                  child: SizedBox(width: 300, height: 260, child: child),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _DriftState extends State<_Drift> with SingleTickerProviderStateMixin {
+class _Grid extends CustomPainter {
+  const _Grid();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0x12FFFFFF)
+      ..strokeWidth = 1;
+    for (double x = 0; x < size.width; x += 26) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
+    }
+    for (double y = 0; y < size.height; y += 26) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Grid old) => false;
+}
+
+// -- Timing -------------------------------------------------------------------
+
+/// Plays [builder] from 0 to 1 each time its page comes into view; shown
+/// finished when the phone asks for less motion.
+class _Play extends StatefulWidget {
+  const _Play({
+    required this.active,
+    required this.builder,
+    this.ms = 1800,
+  });
+
+  final bool active;
+  final int ms;
+  final Widget Function(BuildContext context, double v) builder;
+
+  @override
+  State<_Play> createState() => _PlayState();
+}
+
+class _PlayState extends State<_Play> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 9),
+    duration: Duration(milliseconds: widget.ms),
   );
 
   @override
   void initState() {
     super.initState();
-    if (!widget.still) _c.repeat();
+    if (widget.active) _c.forward();
+  }
+
+  @override
+  void didUpdateWidget(_Play old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _c.forward(from: 0);
   }
 
   @override
@@ -572,36 +454,1106 @@ class _DriftState extends State<_Drift> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        builder: (_, child) {
-          final a = _c.value * 2 * math.pi;
-          return Transform.translate(
-            offset: Offset(0, math.sin(a) * 10),
-            child: Transform.rotate(angle: math.sin(a) * 0.05, child: child),
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return widget.builder(context, 1);
+    }
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => widget.builder(context, _c.value),
+    );
+  }
+}
+
+/// The share of [v] between [a] and [b], eased.
+double _seg(
+  double v,
+  double a,
+  double b, [
+  Curve curve = Curves.easeOutCubic,
+]) =>
+    curve.transform(((v - a) / (b - a)).clamp(0.0, 1.0));
+
+/// Fades and lifts [child] in as [p] goes 0 to 1.
+Widget _rise(double p, Widget child, {double by = 18}) => Opacity(
+      opacity: p,
+      child: Transform.translate(offset: Offset(0, (1 - p) * by), child: child),
+    );
+
+/// A white card, as on the app's pages.
+Widget _card({required Widget child, EdgeInsets? padding, double? width}) =>
+    Container(
+      width: width,
+      padding: padding ?? const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33061A33),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: child,
+    );
+
+/// A grey line of "text".
+Widget _bar(double w, {double h = 7, Color c = _rule}) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: c,
+        borderRadius: BorderRadius.circular(h),
+      ),
+    );
+
+const _small = TextStyle(fontSize: 11, color: _muted, height: 1.2);
+const _strong = TextStyle(
+  fontSize: 14,
+  color: _ink,
+  fontWeight: FontWeight.w600,
+  height: 1.2,
+);
+
+// -- Scenes -------------------------------------------------------------------
+
+/// Mr. Loay, the plus and minus of his logo around him, his name on a card.
+class _Welcome extends StatelessWidget {
+  const _Welcome({required this.active, required this.parent});
+
+  final bool active;
+  final bool parent;
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        ms: 1600,
+        builder: (context, v) {
+          final photo = _seg(v, 0, 0.55);
+          final plus = _seg(v, 0.3, 0.75, Curves.elasticOut);
+          final minus = _seg(v, 0.42, 0.87, Curves.elasticOut);
+          final name = _seg(v, 0.55, 1);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                right: 10,
+                bottom: -14,
+                height: 270,
+                child: _rise(
+                  photo,
+                  Image.asset(
+                    AppAssets.heroPortraitSmall,
+                    fit: BoxFit.fitHeight,
+                    excludeFromSemantics: true,
+                  ),
+                  by: 40,
+                ),
+              ),
+              Positioned(
+                left: 34,
+                top: 26,
+                child: Transform.scale(
+                  scale: plus,
+                  child: const _Mark(plus: true),
+                ),
+              ),
+              Positioned(
+                left: 98,
+                top: 70,
+                child: Transform.scale(
+                  scale: minus,
+                  child: const _Mark(plus: false),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                bottom: 18,
+                child: Opacity(
+                  opacity: name,
+                  child: Transform.translate(
+                    offset: Offset((1 - name) * -30, 0),
+                    child: _card(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Mr. Loay Motawie', style: _strong),
+                          const SizedBox(height: 3),
+                          Text(
+                            parent
+                                ? 'Your child\'s maths teacher'
+                                : 'IGCSE and CNISE Maths',
+                            style: _small,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           );
         },
-        child: widget.child,
       );
 }
 
-/// Faint graph paper.
-class _Grid extends CustomPainter {
-  const _Grid();
+/// The plus and minus from the logo, as white tiles.
+class _Mark extends StatelessWidget {
+  const _Mark({required this.plus});
+
+  final bool plus;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 46,
+        height: 46,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+        ),
+        alignment: Alignment.center,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            _bar(22, h: 5, c: Colors.white),
+            if (plus)
+              Container(
+                width: 5,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+              ),
+          ],
+        ),
+      );
+}
+
+/// A lesson video: the bar fills to where you stopped, the speed pops in.
+class _VideoScene extends StatelessWidget {
+  const _VideoScene({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        builder: (context, v) {
+          final card = _seg(v, 0, 0.35);
+          final play = _seg(v, 0.2, 0.55, Curves.easeOutBack);
+          final fill = _seg(v, 0.35, 0.85, Curves.easeInOutCubic) * 0.64;
+          final chips = _seg(v, 0.7, 1, Curves.easeOutBack);
+          final secs = (1190 * fill).round();
+          final time =
+              '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+          return Center(
+            child: _rise(
+              card,
+              _card(
+                width: 262,
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      height: 136,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF0B2749), _navy],
+                        ),
+                      ),
+                      child: Stack(
+                        children: [
+                          const Positioned(
+                            left: 12,
+                            top: 10,
+                            child: Text(
+                              'y = mx + c',
+                              style: TextStyle(
+                                color: Color(0x55FFFFFF),
+                                fontSize: 18,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          ),
+                          Center(
+                            child: Transform.scale(
+                              scale: play,
+                              child: Container(
+                                width: 46,
+                                height: 46,
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: _navy,
+                                  size: 30,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 10,
+                            right: 10,
+                            bottom: 10,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$time / 19:50',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Stack(
+                                  children: [
+                                    _bar(242, h: 4, c: const Color(0x44FFFFFF)),
+                                    _bar(
+                                      242 * fill,
+                                      h: 4,
+                                      c: const Color(0xFF5AB0FF),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4),
+                      child:
+                          Text('Straight-line graphs, part 2', style: _strong),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                      child: Row(
+                        children: [
+                          for (final c in ['1.5x', '-10s', '+10s'])
+                            Transform.scale(
+                              scale: chips,
+                              child: Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE8F1FC),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  c,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: _blue,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+/// A classified-book question; the frame finds its QR, a line sweeps it,
+/// and the solution video comes up.
+class _ScanScene extends StatelessWidget {
+  const _ScanScene({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        ms: 2000,
+        builder: (context, v) {
+          final paper = _seg(v, 0, 0.3);
+          final frame = _seg(v, 0.25, 0.45, Curves.easeOutBack);
+          final sweep = _seg(v, 0.4, 0.75, Curves.easeInOut);
+          final found = _seg(v, 0.75, 1, Curves.easeOutBack);
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Positioned(
+                top: 6,
+                child: _rise(
+                  paper,
+                  Transform.rotate(
+                    angle: -0.03,
+                    child: _card(
+                      width: 236,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Row(
+                            children: [
+                              Text(
+                                '7',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: _ink,
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              Text('Classified, Algebra', style: _small),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _bar(140),
+                                    const SizedBox(height: 7),
+                                    _bar(120),
+                                    const SizedBox(height: 7),
+                                    _bar(132),
+                                    const SizedBox(height: 7),
+                                    _bar(80),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: 58,
+                                height: 58,
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    const Positioned.fill(
+                                      child: CustomPaint(painter: _Qr()),
+                                    ),
+                                    Positioned(
+                                      left: -7,
+                                      top: -7,
+                                      right: -7,
+                                      bottom: -7,
+                                      child: Opacity(
+                                        opacity: frame,
+                                        child: Transform.scale(
+                                          scale: 1.4 - 0.4 * frame,
+                                          child: const CustomPaint(
+                                            painter: _Corners(),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    if (sweep > 0 && sweep < 1)
+                                      Positioned(
+                                        left: -4,
+                                        right: -4,
+                                        top: sweep * 58 - 1,
+                                        child: Container(
+                                          height: 2,
+                                          decoration: const BoxDecoration(
+                                            color: _blue,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Color(0x991074D2),
+                                                blurRadius: 8,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 14,
+                child: Transform.scale(
+                  scale: found,
+                  child: _card(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: _navy,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Solution video', style: _strong),
+                            SizedBox(height: 2),
+                            Text('Question 7, 4:12', style: _small),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+}
+
+/// A small fixed QR-like pattern: three finder squares and a scatter.
+class _Qr extends CustomPainter {
+  const _Qr();
+
+  static const _bits = [
+    0x1D,
+    0x0B,
+    0x16,
+    0x1A,
+    0x0D,
+    0x13,
+    0x07,
+    0x19,
+    0x0E,
+    0x15,
+    0x1B,
+    0x06,
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = const Color(0x0AFFFFFF)
-      ..strokeWidth = 1;
-    for (double x = 0; x < size.width; x += 32) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
+    final cell = size.width / 12;
+    final p = Paint()..color = _navy;
+    void finder(double x, double y) {
+      canvas.drawRect(Rect.fromLTWH(x, y, cell * 4, cell * 4), p);
+      canvas.drawRect(
+        Rect.fromLTWH(x + cell * .8, y + cell * .8, cell * 2.4, cell * 2.4),
+        Paint()..color = Colors.white,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(x + cell * 1.4, y + cell * 1.4, cell * 1.2, cell * 1.2),
+        p,
+      );
     }
-    for (double y = 0; y < size.height; y += 32) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+
+    finder(0, 0);
+    finder(cell * 8, 0);
+    finder(0, cell * 8);
+    for (var r = 0; r < 12; r++) {
+      for (var c = 0; c < 12; c++) {
+        final inFinder =
+            (r < 5 && c < 5) || (r < 5 && c > 6) || (r > 6 && c < 5);
+        if (inFinder) continue;
+        if ((_bits[r] >> (c % 5)) & 1 == 1 && (r + c) % 3 != 0) {
+          canvas.drawRect(Rect.fromLTWH(c * cell, r * cell, cell, cell), p);
+        }
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_Grid old) => false;
+  bool shouldRepaint(_Qr old) => false;
+}
+
+/// The scanner's four corner brackets.
+class _Corners extends CustomPainter {
+  const _Corners();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = _blue
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    const l = 12.0;
+    final w = size.width, h = size.height;
+    for (final c in [
+      [Offset.zero, const Offset(l, 0), const Offset(0, l)],
+      [Offset(w, 0), Offset(w - l, 0), const Offset(0, l)],
+      [Offset(0, h), Offset(l, h), const Offset(0, -l)],
+      [Offset(w, h), Offset(w - l, h), const Offset(0, -l)],
+    ]) {
+      final o = c[0];
+      canvas.drawLine(o, c[1], p);
+      canvas.drawLine(o, o + c[2], p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Corners old) => false;
+}
+
+/// A handed-in paper: red ticks drawn one by one, then the mark circled in
+/// red pen, the way Mr. Loay marks.
+class _MarkedScene extends StatelessWidget {
+  const _MarkedScene({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        ms: 2000,
+        builder: (context, v) {
+          final paper = _seg(v, 0, 0.25);
+          final ticks = [
+            _seg(v, 0.25, 0.4),
+            _seg(v, 0.38, 0.53),
+            _seg(v, 0.51, 0.66),
+          ];
+          final ring = _seg(v, 0.66, 0.9, Curves.easeInOut);
+          final mark = _seg(v, 0.7, 0.95, Curves.easeOutBack);
+          return Center(
+            child: _rise(
+              paper,
+              Transform.rotate(
+                angle: 0.025,
+                child: _card(
+                  width: 232,
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Homework 6', style: _strong),
+                                SizedBox(height: 3),
+                                Text('Simultaneous equations', style: _small),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            width: 62,
+                            height: 40,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Positioned.fill(
+                                  child: CustomPaint(painter: _Ring(ring)),
+                                ),
+                                Transform.scale(
+                                  scale: mark,
+                                  child: const Text(
+                                    '7/8',
+                                    style: TextStyle(
+                                      color: _redPen,
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      for (var i = 0; i < 3; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            children: [
+                              Text('${i + 1}.', style: _small),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _bar(
+                                      [130.0, 110.0, 140.0][i],
+                                      c: const Color(0xFFC9D3E3),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    _bar(
+                                      [90.0, 120.0, 70.0][i],
+                                      c: const Color(0xFFC9D3E3),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: 26,
+                                height: 22,
+                                child: CustomPaint(painter: _Tick(ticks[i])),
+                              ),
+                            ],
+                          ),
+                        ),
+                      Opacity(
+                        opacity: mark.clamp(0.0, 1.0),
+                        child: const Text(
+                          'Neat working. Check the sign in 3b.',
+                          style: TextStyle(
+                            color: _redPen,
+                            fontSize: 11,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+/// A red pen tick, drawn as far as [p].
+class _Tick extends CustomPainter {
+  const _Tick(this.p);
+
+  final double p;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (p <= 0) return;
+    final path = Path()
+      ..moveTo(size.width * 0.1, size.height * 0.55)
+      ..quadraticBezierTo(
+        size.width * 0.3,
+        size.height * 0.7,
+        size.width * 0.38,
+        size.height * 0.92,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.6,
+        size.height * 0.35,
+        size.width * 0.95,
+        size.height * 0.05,
+      );
+    _drawPart(canvas, path, p);
+  }
+
+  @override
+  bool shouldRepaint(_Tick old) => old.p != p;
+}
+
+/// A loose hand-drawn ring round the mark, drawn as far as [p].
+class _Ring extends CustomPainter {
+  const _Ring(this.p);
+
+  final double p;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (p <= 0) return;
+    final c = size.center(Offset.zero);
+    final path = Path();
+    // A little over one turn, slightly wobbly, as a pen does.
+    for (var i = 0; i <= 60; i++) {
+      final a = -math.pi * 0.7 + i / 60 * math.pi * 2.15;
+      final r = 1 + 0.06 * math.sin(i / 60 * math.pi * 3);
+      final pt = c +
+          Offset(
+            math.cos(a) * size.width / 2 * r,
+            math.sin(a) * size.height / 2 * r,
+          );
+      i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+    }
+    _drawPart(canvas, path, p);
+  }
+
+  @override
+  bool shouldRepaint(_Ring old) => old.p != p;
+}
+
+void _drawPart(Canvas canvas, Path path, double p) {
+  final pen = Paint()
+    ..color = _redPen
+    ..strokeWidth = 2.6
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  for (final m in path.computeMetrics()) {
+    canvas.drawPath(m.extractPath(0, m.length * p), pen);
+  }
+}
+
+/// Three notifications dropping in, one after another.
+class _AlertsScene extends StatelessWidget {
+  const _AlertsScene({required this.active});
+
+  final bool active;
+
+  static const _items = [
+    (Icons.play_circle_rounded, 'New lesson', 'Vectors, part 1', _blue),
+    (Icons.task_alt_rounded, 'Homework marked', 'Homework 6: 7/8', _green),
+    (Icons.campaign_rounded, 'Mr. Loay', 'Exam 3 is on Sunday at 5', _amber),
+  ];
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        ms: 1600,
+        builder: (context, v) => Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              Builder(
+                builder: (_) {
+                  final p =
+                      _seg(v, i * 0.22, i * 0.22 + 0.45, Curves.easeOutBack);
+                  final it = _items[i];
+                  return Opacity(
+                    opacity: p.clamp(0.0, 1.0),
+                    child: Transform.translate(
+                      offset: Offset(0, (1 - p) * -24),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _card(
+                          width: 268,
+                          padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: it.$4.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(it.$1, color: it.$4, size: 20),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(it.$2, style: _strong),
+                                    const SizedBox(height: 2),
+                                    Text(it.$3, style: _small),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                i == 0 ? 'now' : '${i * 12}m',
+                                style: _small,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      );
+}
+
+// -- Parent scenes: plain, a gentle rise --------------------------------------
+
+class _ChildScene extends StatelessWidget {
+  const _ChildScene({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        ms: 700,
+        builder: (context, v) => Center(
+          child: _rise(
+            _seg(v, 0, 1),
+            _card(
+              width: 260,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFE8F1FC),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'SA',
+                          style: TextStyle(
+                            color: _blue,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Salma', style: _strong),
+                          SizedBox(height: 2),
+                          Text('IGCSE Maths, Year 10', style: _small),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(height: 1, color: _rule),
+                  const SizedBox(height: 12),
+                  const Row(
+                    children: [
+                      Expanded(child: Text('Latest exam', style: _small)),
+                      Text('34/40', style: _strong),
+                      SizedBox(width: 8),
+                      _Pill('A', _green),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const Row(
+                    children: [
+                      Expanded(child: Text('Next homework', style: _small)),
+                      Text('Thursday', style: _strong),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _AttendanceScene extends StatelessWidget {
+  const _AttendanceScene({required this.active});
+
+  final bool active;
+
+  static const _week = [
+    ('Sat', _green, Icons.check_rounded),
+    ('Sun', _green, Icons.check_rounded),
+    ('Mon', _amber, Icons.schedule_rounded),
+    ('Tue', _green, Icons.check_rounded),
+    ('Wed', _redPen, Icons.close_rounded),
+  ];
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        ms: 900,
+        builder: (context, v) => Center(
+          child: _rise(
+            _seg(v, 0, 0.7),
+            _card(
+              width: 262,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('This week', style: _strong),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (var i = 0; i < _week.length; i++)
+                        Opacity(
+                          opacity: _seg(v, 0.3 + i * 0.1, 0.6 + i * 0.1),
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: _week[i].$2.withValues(alpha: 0.13),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  _week[i].$3,
+                                  size: 18,
+                                  color: _week[i].$2,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(_week[i].$1, style: _small),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Row(
+                    children: [
+                      _Pill('3 present', _green),
+                      SizedBox(width: 6),
+                      _Pill('1 late', _amber),
+                      SizedBox(width: 6),
+                      _Pill('1 absent', _redPen),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _ReportsScene extends StatelessWidget {
+  const _ReportsScene({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => _Play(
+        active: active,
+        ms: 900,
+        builder: (context, v) => Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _rise(
+              _seg(v, 0, 0.7),
+              _card(
+                width: 262,
+                padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: _redPen.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.picture_as_pdf_rounded,
+                        color: _redPen,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Progress report', style: _strong),
+                          SizedBox(height: 2),
+                          Text('Term 1', style: _small),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.download_rounded, color: _blue, size: 22),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _rise(
+              _seg(v, 0.3, 1),
+              _card(
+                width: 262,
+                padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: _blue.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.notifications_rounded,
+                        color: _blue,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Exam 3 marked', style: _strong),
+                          SizedBox(height: 2),
+                          Text('Salma scored 34/40', style: _small),
+                        ],
+                      ),
+                    ),
+                    const Text('now', style: _small),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill(this.label, this.color);
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
 }

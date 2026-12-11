@@ -492,8 +492,24 @@ void main() {
     'exam': () => const AssignmentDetailScreen(id: 'a3'),
     'homework': () => const AssignmentDetailScreen(id: 'a1'),
     'exams-list': () => const AssignmentsScreen(type: 'quiz'),
-    'onboarding-student': () => const OnboardingScreen(parent: false),
-    'onboarding-parent': () => const OnboardingScreen(parent: true),
+    'onboarding-student-0': () =>
+        const OnboardingScreen(parent: false, initialPage: 0),
+    'onboarding-student-1': () =>
+        const OnboardingScreen(parent: false, initialPage: 1),
+    'onboarding-student-2': () =>
+        const OnboardingScreen(parent: false, initialPage: 2),
+    'onboarding-student-3': () =>
+        const OnboardingScreen(parent: false, initialPage: 3),
+    'onboarding-student-4': () =>
+        const OnboardingScreen(parent: false, initialPage: 4),
+    'onboarding-parent-0': () =>
+        const OnboardingScreen(parent: true, initialPage: 0),
+    'onboarding-parent-1': () =>
+        const OnboardingScreen(parent: true, initialPage: 1),
+    'onboarding-parent-2': () =>
+        const OnboardingScreen(parent: true, initialPage: 2),
+    'onboarding-parent-3': () =>
+        const OnboardingScreen(parent: true, initialPage: 3),
     'login': () => const LoginScreen(),
     'sign-in-code': () => const ParentOtpScreen(
           phone: '+201001234562',
