@@ -140,7 +140,7 @@ class PushService {
             .unregisterPushDevice(playerId);
       }
       await cache.remove(_kPlayerIdKey);
-      OneSignal.logout();
+      await OneSignal.logout();
     } catch (e) {
       AppLogger.I.w('OneSignal unbind failed: $e');
     }
@@ -156,7 +156,7 @@ class PushService {
   Future<void> clearLocal() async {
     try {
       await _ref.read(kvCacheProvider).remove(_kPlayerIdKey);
-      OneSignal.logout();
+      await OneSignal.logout();
     } catch (e) {
       AppLogger.I.w('OneSignal local clear failed: $e');
     }

@@ -302,23 +302,25 @@ class _Results extends StatelessWidget {
     final avg = pcts.reduce((a, b) => a + b) / pcts.length;
     final best = pcts.reduce((a, b) => a > b ? a : b);
 
+    // The change sits under its number, and a number shrinks rather than
+    // spill: side by side, "66% ▼28" ran into the Grade column on a phone.
     Widget fact(String label, String value, [Widget? extra]) => Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               MutedText(label),
-              Row(
-                children: [
-                  Text(
-                    value,
-                    style: text.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: text.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  if (extra != null) extra,
-                ],
+                ),
               ),
+              if (extra != null) extra,
             ],
           ),
         );
@@ -328,19 +330,20 @@ class _Results extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               fact(
                 'Latest',
                 '${latest.round()}%',
                 change == 0
                     ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(left: 4),
-                        child: Text(
-                          '${change > 0 ? '▲' : '▼'}${change.abs()}',
-                          style: text.labelMedium?.copyWith(
-                            color: change > 0 ? t.success.fg : t.danger.fg,
-                          ),
+                    : Text(
+                        '${change > 0 ? '▲' : '▼'} ${change.abs()} on last',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelMedium?.copyWith(
+                          color: change > 0 ? t.success.fg : t.danger.fg,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
               ),

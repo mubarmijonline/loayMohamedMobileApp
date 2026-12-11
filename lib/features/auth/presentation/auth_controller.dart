@@ -391,16 +391,35 @@ class AuthController extends StateNotifier<AuthState> {
   /// Note also that logout is **global**: it signs the user out on every
   /// device, not just this one. There is no per-device logout. Callers should
   /// warn the user first (see [logoutWarning]).
+  /// Signs out. **Always ends signed out on this phone**, whatever the
+  /// server or the push service says: each step is best effort, and the
+  /// local state is cleared last whatever happened before. (Owner,
+  /// 2026-12-11: on Android "it doesn't sign me out": the server call threw
+  /// something other than a network error, which escaped, so the state never
+  /// changed although the tokens were already gone.)
   Future<void> logout() async {
     lastParentPassword = null;
     state = state.copyWith(loading: true);
+    Future<void> step(String name, Future<void> Function() run) async {
+      try {
+        await run().timeout(const Duration(seconds: 8));
+      } catch (e) {
+        AppLogger.I.w('Sign-out: $name failed: $e');
+      }
+    }
+
     // 1. Drop the push device while the access token is still valid.
-    await _ref.read(pushServiceProvider).unbind();
-    // 2. Revoke the session server-side.
-    await _ref.read(authRepositoryProvider).logout();
+    await step('push', () => _ref.read(pushServiceProvider).unbind());
+    // 2. Revoke the session server-side (it also clears the tokens here).
+    await step('server', () => _ref.read(authRepositoryProvider).logout());
     // 3. Tear down local state.
-    await _ref.read(kvCacheProvider).remove(_kCachedUser);
-    _invalidateStudentData();
+    await step('tokens', () => _ref.read(tokenStoreProvider).clear());
+    await step('cache', () => _ref.read(kvCacheProvider).remove(_kCachedUser));
+    try {
+      _invalidateStudentData();
+    } catch (e) {
+      AppLogger.I.w('Sign-out: clearing data failed: $e');
+    }
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
