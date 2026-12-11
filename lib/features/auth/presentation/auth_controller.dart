@@ -46,6 +46,18 @@ class AuthState extends Equatable {
   List<Object?> get props => [status, user, error, loading];
 }
 
+/// How sign-in works today (the server's switches); the defaults (parents
+/// by code, no code after a password) when it cannot be reached.
+final signInOptionsProvider = FutureProvider.autoDispose<SignInOptions>(
+  (ref) async {
+    try {
+      return await ref.read(authRepositoryProvider).options();
+    } catch (_) {
+      return const SignInOptions();
+    }
+  },
+);
+
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) =>
       AuthRepository(ref.read(apiClientProvider), ref.read(tokenStoreProvider)),
@@ -148,26 +160,104 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> login({
+  /// A student's password sign-in. Returns the code challenge when the
+  /// server asks for one (the screen then asks for the code), null when
+  /// signed in or on failure (see [AuthState.error]).
+  Future<LoginChallenge?> login({
     required String identifier,
     required String password,
     bool rememberMe = true,
+  }) =>
+      _passwordStep(
+        () => _ref
+            .read(authRepositoryProvider)
+            .login(identifier: identifier, password: password),
+        rememberMe: rememberMe,
+      );
+
+  /// A parent's phone and website password.
+  Future<LoginChallenge?> parentLogin({
+    required String phone,
+    required String password,
+  }) =>
+      _passwordStep(
+        () => _ref
+            .read(authRepositoryProvider)
+            .parentLogin(phone: phone, password: password),
+        rememberMe: true,
+      );
+
+  Future<LoginChallenge?> _passwordStep(
+    Future<SignInStep> Function() call, {
+    required bool rememberMe,
   }) async {
     state = state.copyWith(loading: true, clearError: true);
     try {
-      final user = await _ref
-          .read(authRepositoryProvider)
-          .login(identifier: identifier, password: password);
-      if (rememberMe) {
-        await _ref.read(kvCacheProvider).putJson(_kCachedUser, user.toJson());
+      final step = await call();
+      switch (step) {
+        case CodeSent(:final challenge):
+          state = state.copyWith(loading: false);
+          return challenge;
+        case SignedIn(:final user):
+          await _signedIn(user, rememberMe: rememberMe);
+          return null;
       }
-      _invalidateStudentData();
-      state = AuthState(status: AuthStatus.authenticated, user: user);
+    } catch (e, st) {
+      state =
+          state.copyWith(loading: false, error: ErrorMapper.fromObject(e, st));
+      return null;
+    }
+  }
+
+  Future<void> _signedIn(
+    StudentUser user, {
+    required bool rememberMe,
+    Future<void> Function()? celebrate,
+  }) async {
+    // The code screen's tick, before the app opens over it.
+    if (celebrate != null) await celebrate();
+    if (rememberMe) {
+      await _ref.read(kvCacheProvider).putJson(_kCachedUser, user.toJson());
+    }
+    if (user.isStudent) _invalidateStudentData();
+    state = AuthState(status: AuthStatus.authenticated, user: user);
+  }
+
+  /// The code after a password. True when signed in.
+  Future<bool> verifyLoginCode({
+    required String challenge,
+    required String code,
+    required bool parent,
+    bool rememberMe = true,
+    Future<void> Function()? celebrate,
+  }) async {
+    state = state.copyWith(loading: true, clearError: true);
+    try {
+      final user = await _ref.read(authRepositoryProvider).verifyLoginCode(
+            challenge: challenge,
+            code: code,
+            parent: parent,
+          );
+      await _signedIn(user, rememberMe: rememberMe, celebrate: celebrate);
       return true;
     } catch (e, st) {
       state =
           state.copyWith(loading: false, error: ErrorMapper.fromObject(e, st));
       return false;
+    }
+  }
+
+  Future<LoginChallenge?> resendLoginCode(String challenge) async {
+    state = state.copyWith(loading: true, clearError: true);
+    try {
+      final next =
+          await _ref.read(authRepositoryProvider).resendLoginCode(challenge);
+      state = state.copyWith(loading: false);
+      return next;
+    } catch (e, st) {
+      state =
+          state.copyWith(loading: false, error: ErrorMapper.fromObject(e, st));
+      return null;
     }
   }
 
@@ -190,6 +280,7 @@ class AuthController extends StateNotifier<AuthState> {
     required String phone,
     required String code,
     bool rememberMe = true,
+    Future<void> Function()? celebrate,
   }) async {
     state = state.copyWith(loading: true, clearError: true);
     try {
@@ -197,10 +288,7 @@ class AuthController extends StateNotifier<AuthState> {
             phone: phone,
             code: code,
           );
-      if (rememberMe) {
-        await _ref.read(kvCacheProvider).putJson(_kCachedUser, user.toJson());
-      }
-      state = AuthState(status: AuthStatus.authenticated, user: user);
+      await _signedIn(user, rememberMe: rememberMe, celebrate: celebrate);
       return true;
     } catch (e, st) {
       state =
@@ -244,12 +332,14 @@ class AuthController extends StateNotifier<AuthState> {
         state = AuthState(status: AuthStatus.authenticated, user: user);
         return true;
       }
-      // Otherwise fall back to logging in.
-      return await login(
+      // Otherwise fall back to logging in. A code after the password, when
+      // switched on, is asked for at the next sign-in instead.
+      await login(
         identifier: email,
         password: password,
         rememberMe: rememberMe,
       );
+      return state.status == AuthStatus.authenticated;
     } catch (e, st) {
       state = state.copyWith(
         loading: false,

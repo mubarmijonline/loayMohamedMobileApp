@@ -195,7 +195,11 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
 
         // Always navigate to /login and clear the stack, regardless of the
         // reason for logout (manual, token expiry, server revoke, blocked).
-        Navigator.of(ctx).pushNamedAndRemoveUntil('/login', (_) => false);
+        // To the root, which shows sign-in now and the right home after it.
+        Navigator.of(ctx).pushNamedAndRemoveUntil(
+          Navigator.defaultRouteName,
+          (_) => false,
+        );
       });
     });
 

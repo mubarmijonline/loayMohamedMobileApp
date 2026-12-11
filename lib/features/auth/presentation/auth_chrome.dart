@@ -107,6 +107,7 @@ class PillSwitch<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final index = options.indexWhere((o) => o.$1 == value).clamp(0, 99);
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -114,19 +115,45 @@ class PillSwitch<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: t.border),
       ),
-      child: Row(
-        children: [
-          for (final (v, label, icon) in options)
-            Expanded(
-              child: _PillOption(
-                label: label,
-                icon: icon,
-                selected: v == value,
-                filled: filled,
-                onTap: () => onChanged(v),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth / options.length;
+          return Stack(
+            children: [
+              // The selected chip slides between options rather than jumping.
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 380),
+                curve: Curves.easeOutBack,
+                left: w * index,
+                top: 0,
+                bottom: 0,
+                width: w,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: filled ? null : t.surface,
+                    gradient: filled ? t.heroGradient : null,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: t.shadow1,
+                  ),
+                ),
               ),
-            ),
-        ],
+              Row(
+                children: [
+                  for (final (v, label, icon) in options)
+                    Expanded(
+                      child: _PillOption(
+                        label: label,
+                        icon: icon,
+                        selected: v == value,
+                        filled: filled,
+                        onTap: () => onChanged(v),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -150,38 +177,38 @@ class _PillOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final bg =
-        !selected ? Colors.transparent : (filled ? t.primary : t.surface);
     final fg =
-        !selected ? t.textSecondary : (filled ? t.onPrimary : t.selectedText);
+        !selected ? t.textSecondary : (filled ? t.onHero : t.selectedText);
     return Semantics(
       button: true,
       selected: selected,
       child: GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
           constraints: const BoxConstraints(minHeight: 44),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: selected ? t.shadow1 : null,
-          ),
           alignment: Alignment.center,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 18, color: fg),
+              AnimatedScale(
+                scale: selected ? 1.12 : 1,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
+                child: Icon(icon, size: 18, color: fg),
+              ),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelLarge
-                      ?.copyWith(color: fg),
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 250),
+                  style: (Theme.of(context).textTheme.labelLarge ??
+                          const TextStyle())
+                      .copyWith(color: fg),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ],

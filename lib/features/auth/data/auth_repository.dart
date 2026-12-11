@@ -16,19 +16,43 @@ class AuthRepository {
 
   String get _v1 => AppEnv.I.apiV1Prefix;
 
-  Future<StudentUser> login({
+  /// Email or phone and password. A [CodeSent] when the server asks for the
+  /// WhatsApp code first (services/login_codes, switched on per role).
+  Future<SignInStep> login({
     required String identifier,
     required String password,
     String? deviceId,
-  }) async {
-    try {
-      final res = await _client.dio.post<dynamic>(
+  }) =>
+      _passwordSignIn(
         '$_v1/auth/login',
-        data: {
+        {
           'identifier': identifier,
           'password': password,
           if (deviceId != null) 'device_id': deviceId,
         },
+        parent: false,
+      );
+
+  /// A parent's phone and the password the website gave them.
+  Future<SignInStep> parentLogin({
+    required String phone,
+    required String password,
+  }) =>
+      _passwordSignIn(
+        '$_v1/auth/parent/login',
+        {'phone': phone, 'password': password},
+        parent: true,
+      );
+
+  Future<SignInStep> _passwordSignIn(
+    String path,
+    Map<String, dynamic> body, {
+    required bool parent,
+  }) async {
+    try {
+      final res = await _client.dio.post<dynamic>(
+        path,
+        data: body,
         options: Options(extra: const {'skipAuth': true}),
       );
       final env = ApiEnvelope.from<Map<String, dynamic>>(
@@ -39,21 +63,102 @@ class AuthRepository {
         throw ValidationFailure(env.errorMessage ?? 'Invalid credentials');
       }
       final data = env.data!;
-      final bundle = TokenBundle.fromAuthPayload(data);
-      if (bundle == null) {
-        throw const ServerFailure('Auth response missing tokens.');
+      if (data['verify_required'] == true) {
+        return CodeSent(LoginChallenge.fromJson(data));
       }
-      await _tokens.save(bundle);
-      final userJson = (data['user'] ?? data['student']) as Map?;
-      if (userJson == null) {
-        return await me();
+      return SignedIn(await _session(data, parent: parent));
+    } on DioException catch (e) {
+      throw ErrorMapper.fromDio(e);
+    }
+  }
+
+  /// Saves the session in [data] and returns its user, refusing the wrong
+  /// kind of account for the tab it came from.
+  Future<StudentUser> _session(
+    Map<String, dynamic> data, {
+    required bool parent,
+  }) async {
+    final bundle = TokenBundle.fromAuthPayload(data);
+    if (bundle == null) {
+      throw const ServerFailure('Auth response missing tokens.');
+    }
+    await _tokens.save(bundle);
+    final userJson = (data['user'] ?? data['student']) as Map?;
+    final user = userJson == null
+        ? await me()
+        : StudentUser.fromJson({
+            ...Map<String, dynamic>.from(userJson),
+            if (data['linked_students'] != null)
+              'linked_students': data['linked_students'],
+          });
+    if (parent ? !user.isParent : !user.isStudent) {
+      await _tokens.clear();
+      throw RoleFailure(
+        parent
+            ? 'This account is not a parent account.'
+            : 'This is not a student account. Parents sign in on the Parent tab.',
+      );
+    }
+    return user;
+  }
+
+  /// The WhatsApp code after a password: the session.
+  Future<StudentUser> verifyLoginCode({
+    required String challenge,
+    required String code,
+    required bool parent,
+  }) async {
+    try {
+      final res = await _client.dio.post<dynamic>(
+        '$_v1/auth/login/verify',
+        data: {'challenge': challenge, 'code': code},
+        options: Options(extra: const {'skipAuth': true}),
+      );
+      final env = ApiEnvelope.from<Map<String, dynamic>>(
+        res.data,
+        (j) => Map<String, dynamic>.from(j as Map),
+      );
+      if (!env.success || env.data == null) {
+        throw ValidationFailure(env.errorMessage ?? 'Invalid code');
       }
-      final user = StudentUser.fromJson(Map<String, dynamic>.from(userJson));
-      if (!user.isStudent) {
-        await _tokens.clear();
-        throw const RoleFailure();
+      return await _session(env.data!, parent: parent);
+    } on DioException catch (e) {
+      throw ErrorMapper.fromDio(e);
+    }
+  }
+
+  Future<LoginChallenge> resendLoginCode(String challenge) async {
+    try {
+      final res = await _client.dio.post<dynamic>(
+        '$_v1/auth/login/resend',
+        data: {'challenge': challenge},
+        options: Options(extra: const {'skipAuth': true}),
+      );
+      final env = ApiEnvelope.from<Map<String, dynamic>>(
+        res.data,
+        (j) => Map<String, dynamic>.from(j as Map),
+      );
+      if (!env.success || env.data == null) {
+        throw ValidationFailure(env.errorMessage ?? 'Could not send a code');
       }
-      return user;
+      return LoginChallenge.fromJson(env.data!);
+    } on DioException catch (e) {
+      throw ErrorMapper.fromDio(e);
+    }
+  }
+
+  /// How sign-in works today (`GET /auth/options`).
+  Future<SignInOptions> options() async {
+    try {
+      final res = await _client.dio.get<dynamic>(
+        '$_v1/auth/options',
+        options: Options(extra: const {'skipAuth': true}),
+      );
+      final env = ApiEnvelope.from<Map<String, dynamic>>(
+        res.data,
+        (j) => Map<String, dynamic>.from(j as Map),
+      );
+      return SignInOptions.fromJson(env.data ?? const {});
     } on DioException catch (e) {
       throw ErrorMapper.fromDio(e);
     }
@@ -403,4 +508,64 @@ class ParentOtpRequest {
   final int expiresIn;
   final int resendAfter;
   final int linkedStudents;
+}
+
+/// What a sign-in attempt led to.
+sealed class SignInStep {
+  const SignInStep();
+}
+
+class SignedIn extends SignInStep {
+  const SignedIn(this.user);
+  final StudentUser user;
+}
+
+/// The password was right; the server sent a code to the account's number.
+class CodeSent extends SignInStep {
+  const CodeSent(this.challenge);
+  final LoginChallenge challenge;
+}
+
+class LoginChallenge {
+  const LoginChallenge({
+    required this.id,
+    required this.phoneHint,
+    required this.expiresIn,
+    required this.resendAfter,
+    this.channel = 'whatsapp',
+  });
+
+  factory LoginChallenge.fromJson(Map<String, dynamic> j) => LoginChallenge(
+        id: (j['challenge'] ?? '').toString(),
+        phoneHint: (j['phone_hint'] ?? '').toString(),
+        expiresIn: (j['expires_in'] as num?)?.toInt() ?? 300,
+        resendAfter: (j['resend_after'] as num?)?.toInt() ?? 60,
+        channel: (j['channel'] ?? 'whatsapp').toString(),
+      );
+
+  final String id;
+  final String phoneHint;
+  final int expiresIn;
+  final int resendAfter;
+  final String channel;
+}
+
+/// How the app's sign-in works today, set on the server (login_codes).
+class SignInOptions {
+  const SignInOptions({
+    this.parentPassword = false,
+    this.studentCode = false,
+    this.parentCode = false,
+  });
+
+  factory SignInOptions.fromJson(Map<String, dynamic> j) => SignInOptions(
+        parentPassword: j['parent_sign_in'] == 'password',
+        studentCode: j['student_code'] == true,
+        parentCode: j['parent_code'] == true,
+      );
+
+  /// Parents sign in with phone and password (else phone and a code).
+  final bool parentPassword;
+  final bool studentCode;
+  final bool parentCode;
 }

@@ -24,6 +24,7 @@ import 'package:loay_mohamed_elearning/core/storage/secure_token_store.dart';
 import 'package:loay_mohamed_elearning/features/assignments/assignment_detail_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/auth_controller.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/login_screen.dart';
+import 'package:loay_mohamed_elearning/features/auth/presentation/parent_otp_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/register_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/splash_screen.dart';
 import 'package:loay_mohamed_elearning/features/announcements/announcements_screen.dart';
@@ -489,6 +490,11 @@ void main() {
     'exam': () => const AssignmentDetailScreen(id: 'a3'),
     'homework': () => const AssignmentDetailScreen(id: 'a1'),
     'login': () => const LoginScreen(),
+    'sign-in-code': () => const ParentOtpScreen(
+          phone: '+201001234562',
+          expiresIn: 300,
+          resendAfter: 45,
+        ),
     'register': () => const RegisterScreen(),
     'splash': () => const SplashScreen(),
     'settings': () => const SettingsScreen(),
