@@ -5,6 +5,12 @@ that not necessarily have all things in the site, maybe the most frequent
 ones like adding content or uploading an assignment, monitoring data,
 chatting with Omar the chatbot". A plan to approve before any of it is built.
 
+**Status 2026-12-11: postponed by the owner.** The plan (items 1-24) is
+agreed but not scheduled. When it is picked up: ship it in its own update
+after the student/parent one is approved, behind a server switch, with a
+demo assistant limited to a demo class of test students for App Review
+(never real students' data).
+
 ## How it would work
 
 - **Same app, staff sign-in.** A third tab on the sign-in screen (Student,
