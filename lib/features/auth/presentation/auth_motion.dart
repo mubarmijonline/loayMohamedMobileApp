@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/design/brand_loader.dart';
 import '../../../core/design/tokens.dart';
@@ -17,13 +16,9 @@ bool _still(BuildContext context) =>
 /// The brand wash behind the sign-in screens, with + − × ÷ π √ Σ drifting
 /// slowly upward, as the website's maths backdrop but alive.
 class AuthBackdrop extends StatefulWidget {
-  const AuthBackdrop({super.key, required this.child, this.etched = false});
+  const AuthBackdrop({super.key, required this.child});
 
   final Widget child;
-
-  /// The website's etched maths drawing (maths-bg-portrait.svg) in white
-  /// over the wash, with graph paper: Loay's own backdrop.
-  final bool etched;
 
   @override
   State<AuthBackdrop> createState() => _AuthBackdropState();
@@ -60,36 +55,11 @@ class _AuthBackdropState extends State<AuthBackdrop>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (widget.etched) ...[
-            const CustomPaint(painter: _Grid()),
-            LayoutBuilder(
-              builder: (context, c) => Opacity(
-                // Faint: a texture, not a second thing to read.
-                opacity: 0.07,
-                child: ColorFiltered(
-                  colorFilter:
-                      const ColorFilter.mode(Colors.white, BlendMode.srcIn),
-                  child: SvgPicture.asset(
-                    c.maxWidth < 900
-                        ? 'assets/images/maths-bg-portrait.svg'
-                        : 'assets/images/maths-bg.svg',
-                    fit: BoxFit.cover,
-                    width: c.maxWidth,
-                    height: c.maxHeight,
-                  ),
-                ),
-              ),
-            ),
-          ],
           RepaintBoundary(
             child: AnimatedBuilder(
               animation: _c,
               builder: (_, __) => CustomPaint(
-                painter: _Glyphs(
-                  _c.value,
-                  t.onHero.withValues(alpha: widget.etched ? 0.08 : 0.10),
-                  count: widget.etched ? 8 : 14,
-                ),
+                painter: _Glyphs(_c.value, t.onHero.withValues(alpha: 0.10)),
               ),
             ),
           ),
@@ -101,35 +71,17 @@ class _AuthBackdropState extends State<AuthBackdrop>
 }
 
 class _Glyphs extends CustomPainter {
-  _Glyphs(this.t, this.color, {this.count = 14});
+  _Glyphs(this.t, this.color);
 
   final double t;
   final Color color;
 
-  /// How many drift at once: few, so the screen stays calm.
-  final int count;
-
-  static const _marks = [
-    '+',
-    '−',
-    '×',
-    '÷',
-    'π',
-    '√x',
-    'Σ',
-    '∞',
-    'x²',
-    '∫',
-    'θ',
-    'Δ',
-    'dy/dx',
-    'a²+b²',
-  ];
+  static const _marks = ['+', '−', '×', '÷', 'π', '√', 'Σ', '∞', '=', '∫'];
 
   @override
   void paint(Canvas canvas, Size size) {
     final rnd = math.Random(7);
-    for (var i = 0; i < count; i++) {
+    for (var i = 0; i < 18; i++) {
       final x = rnd.nextDouble() * size.width;
       final speed = 0.6 + rnd.nextDouble() * 0.8;
       final phase = rnd.nextDouble();
@@ -143,8 +95,6 @@ class _Glyphs extends CustomPainter {
             color: color,
             fontSize: fontSize,
             fontWeight: FontWeight.w600,
-            // The app's own font has every symbol (π √ Σ ∫ θ Δ ²).
-            fontFamily: 'GoogleSans',
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -159,27 +109,6 @@ class _Glyphs extends CustomPainter {
 
   @override
   bool shouldRepaint(_Glyphs old) => old.t != t || old.color != color;
-}
-
-/// Faint graph paper, as behind the website's heroes.
-class _Grid extends CustomPainter {
-  const _Grid();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.05)
-      ..strokeWidth = 1;
-    for (double x = 0; x < size.width; x += 28) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
-    }
-    for (double y = 0; y < size.height; y += 28) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Grid old) => false;
 }
 
 /// A full-width filled button that shrinks into a circle holding the moving
