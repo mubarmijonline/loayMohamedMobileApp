@@ -45,13 +45,30 @@ chatting with Omar the chatbot". A plan to approve before any of it is built.
    attendance, parent contact), give a parent their login, handle a
    password-reset request.
 7. **Monitoring**: class watch report, exam stats (average, spread, retake
-   list), homework not handed in (and missed in a row), assistants' activity
-   (admins).
+   list), homework not handed in (and missed in a row).
 8. **Omar, the chatbot**: the same chat as the website (for staff with "Use
    Omar"), including its action cards that only run after Confirm.
 9. **Announcements**: send a push notification to a class.
 10. **Registrations**: approve students waiting from a class registration
     form.
+11. **Assistant activity** (owner only, as on the website: the board is
+    super-admin only). The week's board per assistant: each deadline
+    (assignment upload, reports, attendance, exam grading) done, done late
+    or overdue, with the classes still owed. Mark a deadline done by hand (work done off the
+    website), and switch to last week. Each assistant with overdue work has
+    a **Remind on WhatsApp** button: it opens WhatsApp to that assistant with
+    the same reminder the missed-deadline alert to the admin number carries
+    ("Hi <name>, a quick reminder - please don't forget to: - upload the
+    assignment for <class> (it was due Mon 5 Oct, 11:59 PM) ... Please do it
+    on the website as soon as you can. Thank you!"). The text comes from the
+    server, built by the same code as the alert (`assistant_late_alerts`),
+    so the two never differ; the phone just opens the wa.me link, nothing is
+    sent by the website's line. No button when the assistant has no phone
+    saved.
+12. **Add a student to a class**: from a class, "Add student", search by
+    name, email or phone among students not yet in it (grade filter), tick
+    one or more, add. The website's own add route (bulk add), so its checks
+    and the class's records are the same as adding on the website.
 
 ## Left on the website (link out from the app)
 
@@ -65,14 +82,20 @@ screen; the app opens the website page for them.
 - A1 Staff sign-in and the bridge for staff (server: staff tokens and the
   admin API reachable through /api/v1/web with the website's checks; tests
   that an assistant reaches only their classes and privileges).
-- A2 Today, Classes, Students (read).
+- A2 Today, Classes, Students (read), add a student to a class.
 - A3 Add content (videos, PDFs).
 - A4 Homework and exams: create, submissions, mark by hand, publish.
 - A5 Attendance: session QR, quick marking, absence reports.
 - A6 Omar chat.
 - A7 Announcements, registrations, monitoring pages.
+- A8 Assistant activity with the WhatsApp reminder button (server: the
+  reminder link per assistant in the board's answer, reusing the alert's
+  builder; a test that the app's text equals the alert's).
 
 ## To check before A1
+
+- Asked 2026-12-11 (second batch): assistant activity with the WhatsApp
+  reminder, and add a student to a class. Both added above (items 11, 12).
 
 - Whether the website's admin API routes need a CSRF token or a session
   start time (as the parent portal did) when reached through the bridge.
