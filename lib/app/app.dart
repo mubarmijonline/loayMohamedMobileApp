@@ -62,8 +62,9 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
     // Before MaterialApp's own observer, so a link the phone hands over is
     // taken here and opened when the app is ready, not pushed as a route.
     WidgetsBinding.instance.addObserver(this);
-    // Keep the splash on screen for at least 2s for branding.
-    Future<void>.delayed(const Duration(seconds: 2)).then((_) {
+    // The launch page stays long enough for the logo's whole greeting
+    // (owner, 2026-12-11: on a fast phone it barely showed).
+    Future<void>.delayed(_splashTime).then((_) {
       if (!mounted) return;
       ref.read(splashElapsedProvider.notifier).state = true;
       _openPendingLink();
@@ -93,7 +94,32 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
     if (state == AppLifecycleState.resumed && _secure.locked) {
       _secure.unlock();
     }
+    if (state == AppLifecycleState.paused) {
+      _awaySince ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final away = _awaySince;
+      _awaySince = null;
+      // Back after a while: iOS resumes the app where it was, with no launch
+      // page, so the app shows its own over the screen for a moment.
+      if (away != null &&
+          DateTime.now().difference(away) >= _welcomeBackAfter &&
+          ref.read(splashElapsedProvider)) {
+        setState(() => _welcomeBack = true);
+        Future<void>.delayed(_splashTime).then((_) {
+          if (mounted) setState(() => _welcomeBack = false);
+        });
+      }
+    }
   }
+
+  /// How long the launch page shows: the logo's greeting and a breath.
+  static const _splashTime = Duration(milliseconds: 2600);
+
+  /// Away this long and the launch page greets the student again.
+  static const _welcomeBackAfter = Duration(minutes: 10);
+
+  DateTime? _awaySince;
+  bool _welcomeBack = false;
 
   @override
   Future<bool> didPushRouteInformation(RouteInformation info) async {
@@ -230,7 +256,28 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
             color: Colors.black,
             child: SizedBox.expand(),
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: Stack(
+            children: [
+              child ?? const SizedBox.shrink(),
+              // The launch page again, after a long time away; it fades out.
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !_welcomeBack,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 450),
+                    // In at once (it stands for the launch), out with a fade.
+                    reverseDuration: const Duration(milliseconds: 450),
+                    transitionBuilder: (c, anim) => _welcomeBack
+                        ? c
+                        : FadeTransition(opacity: anim, child: c),
+                    child: _welcomeBack
+                        ? const SplashScreen(key: ValueKey('welcome'))
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       // The first route is always the root (splash, sign-in or home); a
