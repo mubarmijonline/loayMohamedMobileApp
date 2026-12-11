@@ -5,6 +5,7 @@ import '../../../core/design/components.dart';
 import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
+import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'widgets.dart';
@@ -73,10 +74,15 @@ class _Body extends ConsumerWidget {
                       children: [
                         MutedText(
                           [
-                            r.isExam ? 'Exam' : 'Assignment',
+                            r.isExam
+                                ? context.tr('Exam', 'امتحان')
+                                : context.tr('Assignment', 'واجب'),
                             r.guestOf == null
                                 ? r.className
-                                : 'Sat with ${r.guestOf}',
+                                : context.tr(
+                                    'Sat with ${r.guestOf}',
+                                    'امتحن مع ${r.guestOf}',
+                                  ),
                           ].where((s) => s.isNotEmpty).join(' · '),
                           maxLines: 2,
                         ),
@@ -86,10 +92,19 @@ class _Body extends ConsumerWidget {
                         MutedText(
                           [
                             if (r.dueAt != null)
-                              'Due ${parentDate(r.dueAt, withDay: true)}',
+                              context.tr(
+                                'Due ${parentDate(r.dueAt, withDay: true)}',
+                                'آخر ميعاد يوم ${parentDate(r.dueAt, withDay: true)}',
+                              ),
                             r.submittedAt == null
-                                ? 'Not handed in yet.'
-                                : 'Handed in ${parentDate(r.submittedAt, withDay: true)}',
+                                ? context.tr(
+                                    'Not handed in yet.',
+                                    'لسه ما اتسلمش.',
+                                  )
+                                : context.tr(
+                                    'Handed in ${parentDate(r.submittedAt, withDay: true)}',
+                                    'اتسلم يوم ${parentDate(r.submittedAt, withDay: true)}',
+                                  ),
                           ].join(' · '),
                           maxLines: 2,
                         ),
@@ -111,7 +126,7 @@ class _Body extends ConsumerWidget {
                         onPressed: () =>
                             openPortalPdf(context, ref, d.paperUrl!, r.title),
                         icon: const Icon(Icons.fact_check_outlined),
-                        label: const Text('View paper'),
+                        label: Text(context.tr('View paper', 'افتح الورقة')),
                       ),
                     if (d.sheetUrl != null)
                       OutlinedButton.icon(
@@ -119,10 +134,10 @@ class _Body extends ConsumerWidget {
                           context,
                           ref,
                           d.sheetUrl!,
-                          'Sheet ${r.title}',
+                          context.tr('Sheet ${r.title}', 'شيت ${r.title}'),
                         ),
                         icon: const Icon(Icons.description_outlined),
-                        label: const Text('Open the sheet'),
+                        label: Text(context.tr('Open the sheet', 'افتح الشيت')),
                       ),
                   ],
                 ),
@@ -134,16 +149,23 @@ class _Body extends ConsumerWidget {
                     Expanded(
                       child: Text(
                         r.completion!.percent > 0
-                            ? '${fmtNum(r.completion!.percent)}% done'
-                            : 'Not handed in',
+                            ? context.tr(
+                                '${fmtNum(r.completion!.percent)}% done',
+                                'اتعمل ${fmtNum(r.completion!.percent)}%',
+                              )
+                            : context.tr('Not handed in', 'ما اتسلمش'),
                         style: text.titleSmall,
                       ),
                     ),
                     if (r.completion!.pagesTotal != null &&
                         r.completion!.pagesDone != null)
                       MutedText(
-                        '${r.completion!.pagesDone} of '
-                        '${r.completion!.pagesTotal} pages',
+                        context.tr(
+                          '${r.completion!.pagesDone} of '
+                              '${r.completion!.pagesTotal} pages',
+                          '${r.completion!.pagesDone} من '
+                              '${arPages(r.completion!.pagesTotal!)}',
+                        ),
                       ),
                   ],
                 ),
@@ -152,8 +174,11 @@ class _Body extends ConsumerWidget {
               ],
               if (!d.released && r.submittedAt != null && r.isExam) ...[
                 Divider(height: 28, color: t.border),
-                const MutedText(
-                  'The mark appears here once the teacher publishes it.',
+                MutedText(
+                  context.tr(
+                    'The mark appears here once the teacher publishes it.',
+                    'الدرجة هتظهر هنا أول ما المدرس ينشرها.',
+                  ),
                   maxLines: 2,
                 ),
               ],
@@ -172,12 +197,13 @@ class _Body extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'A note for you',
+                      context.tr('A note for you', 'ملاحظة لحضرتك'),
                       style: text.labelLarge?.copyWith(color: t.onHeroMuted),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       d.parentNote,
+                      textDirection: proseDirection(d.parentNote),
                       style: text.bodyLarge?.copyWith(
                         color: t.onHero,
                         fontSize: 16,
@@ -200,7 +226,7 @@ class _Body extends ConsumerWidget {
         if (m != null && m.parts.isNotEmpty) ...[
           gap,
           SectionCard(
-            title: 'Question by question',
+            title: context.tr('Question by question', 'سؤال سؤال'),
             child: Column(
               children: [
                 for (final (i, p) in m.parts.indexed) ...[
@@ -216,9 +242,7 @@ class _Body extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(p.label, style: text.titleSmall),
-                              MutedText(
-                                '${fmtNum(p.awarded)} / ${fmtNum(p.max)}',
-                              ),
+                              MutedText(markText(p.awarded, p.max)),
                             ],
                           ),
                         ),
@@ -229,7 +253,11 @@ class _Body extends ConsumerWidget {
                             children: [
                               if (p.topic.isNotEmpty) MutedText(p.topic),
                               if (p.comment.isNotEmpty)
-                                Text(p.comment, style: text.bodyMedium),
+                                Text(
+                                  p.comment,
+                                  textDirection: proseDirection(p.comment),
+                                  style: text.bodyMedium,
+                                ),
                               const SizedBox(height: 6),
                               ProgressBar(
                                 value: p.max == 0
@@ -262,19 +290,28 @@ class _Body extends ConsumerWidget {
             children: [
               if (m.strengths.isNotEmpty)
                 SectionCard(
-                  title: 'What went well',
+                  title: context.tr('What went well', 'اللي كان كويس فيه'),
                   child: _Bullets(items: m.strengths),
                 ),
               if (m.priorities.isNotEmpty || m.target.isNotEmpty)
                 SectionCard(
-                  title: 'What to work on next',
+                  title: context.tr(
+                    'What to work on next',
+                    'يركز على إيه الفترة الجاية',
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _Bullets(items: m.priorities, numbered: true),
                       if (m.target.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        MutedText('Target: ${m.target}', maxLines: 4),
+                        MutedText(
+                          context.tr(
+                            'Target: ${m.target}',
+                            'الهدف: ${m.target}',
+                          ),
+                          maxLines: 4,
+                        ),
                       ],
                     ],
                   ),
@@ -284,13 +321,21 @@ class _Body extends ConsumerWidget {
         ],
         if (m == null && d.released && d.feedback.isNotEmpty) ...[
           gap,
-          Glass(child: Text(d.feedback, style: text.bodyLarge)),
+          Glass(
+            child: Text(
+              d.feedback,
+              textDirection: proseDirection(d.feedback),
+              style: text.bodyLarge,
+            ),
+          ),
         ],
         gap,
         SectionCard(
-          title: 'Comments from the team',
+          title: context.tr('Comments from the team', 'تعليقات الفريق'),
           child: d.comments.isEmpty
-              ? const MutedText('No comments on this one.')
+              ? MutedText(
+                  context.tr('No comments on this one.', 'مفيش تعليقات هنا.'),
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -326,8 +371,11 @@ class _Bullets extends StatelessWidget {
                     child: Text(numbered ? '${i + 1}.' : '•'),
                   ),
                   Expanded(
-                    child:
-                        Text(s, style: Theme.of(context).textTheme.bodyLarge),
+                    child: Text(
+                      s,
+                      textDirection: proseDirection(s),
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
                   ),
                 ],
               ),
@@ -361,13 +409,19 @@ class _CommentView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(comment.text, style: text.bodyLarge),
+          Text(
+            comment.text,
+            textDirection: proseDirection(comment.text),
+            style: text.bodyLarge,
+          ),
           for (final r in comment.replies)
             Container(
-              margin: const EdgeInsets.only(top: 8, left: 4),
-              padding: const EdgeInsets.only(left: 12),
+              margin: const EdgeInsetsDirectional.only(top: 8, start: 4),
+              padding: const EdgeInsetsDirectional.only(start: 12),
               decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: t.border, width: 2)),
+                border: BorderDirectional(
+                  start: BorderSide(color: t.border, width: 2),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

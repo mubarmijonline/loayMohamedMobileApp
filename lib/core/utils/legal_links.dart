@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../l10n/language.dart';
 
 /// Pages on loaymotawie.com that the app itself has to link to.
 ///
@@ -17,6 +18,7 @@ class LegalLinks {
   /// Android), and says so if nothing could open it.
   static Future<void> open(BuildContext context, Uri uri) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final couldNot = context.tr('Could not open', 'مقدرناش نفتح');
     var opened = false;
     try {
       opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
@@ -25,7 +27,11 @@ class LegalLinks {
     }
     if (!opened) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not open ${uri.host}${uri.path}')),
+        SnackBar(
+          content: Text(
+            '$couldNot ${uri.host}${uri.path}',
+          ),
+        ),
       );
     }
   }

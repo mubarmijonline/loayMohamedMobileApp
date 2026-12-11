@@ -9,26 +9,35 @@ import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/error/failures.dart';
+import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'widgets.dart';
 import '../../../core/design/brand_loader.dart';
 
+/// The reason sent to the website, and its words in English and Arabic.
 const _reasons = [
-  ('illness', 'Illness'),
-  ('family', 'Family matter'),
-  ('travel', 'Travel'),
-  ('school', 'School event'),
-  ('other', 'Other'),
+  ('illness', 'Illness', 'مرض'),
+  ('family', 'Family matter', 'ظرف عائلي'),
+  ('travel', 'Travel', 'سفر'),
+  ('school', 'School event', 'نشاط في المدرسة'),
+  ('other', 'Other', 'سبب تاني'),
 ];
+
+String _reasonLabel(BuildContext context, String reason) {
+  for (final (v, en, ar) in _reasons) {
+    if (v == reason) return context.tr(en, ar);
+  }
+  return reason;
+}
 
 (String, Tone) _status(BuildContext context, String s) {
   final t = context.tokens;
   return switch (s) {
-    'present' => ('Present', t.success),
-    'late' => ('Late', t.warning),
-    'excused' => ('Excused', t.info),
-    _ => ('Absent', t.danger),
+    'present' => (context.tr('Present', 'حاضر'), t.success),
+    'late' => (context.tr('Late', 'متأخر'), t.warning),
+    'excused' => (context.tr('Excused', 'بعذر'), t.info),
+    _ => (context.tr('Absent', 'غايب'), t.danger),
   };
 }
 
@@ -52,7 +61,11 @@ class ParentAttendanceScreen extends ConsumerWidget {
           ..invalidate(parentAbsencesProvider(child.id));
       },
       children: [
-        BrandHero(title: 'Attendance', subtitle: child.name, portrait: false),
+        BrandHero(
+          title: context.tr('Attendance', 'الحضور'),
+          subtitle: child.name,
+          portrait: false,
+        ),
         AsyncSection<Attendance>(
           value: data,
           onRetry: () => ref.invalidate(parentAttendanceProvider(view)),
@@ -96,7 +109,7 @@ class _Body extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const MutedText('Attendance rate'),
+                  MutedText(context.tr('Attendance rate', 'نسبة الحضور')),
                   Text.rich(
                     TextSpan(
                       children: [
@@ -137,16 +150,21 @@ class _Body extends ConsumerWidget {
               ),
             ),
             SectionCard(
-              title: 'Absences you reported',
+              title: context.tr(
+                'Absences you reported',
+                'الغياب اللي حضرتك بلغت عنه',
+              ),
               trailing: absences == null || absences!.classes.isEmpty
                   ? null
                   : FilledButton.icon(
                       onPressed: () => _report(context, ref),
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Report'),
+                      label: Text(context.tr('Report', 'إبلاغ')),
                     ),
               child: absences == null || absences!.requests.isEmpty
-                  ? const MutedText('Nothing here yet.')
+                  ? MutedText(
+                      context.tr('Nothing here yet.', 'لسه مفيش حاجة هنا.'),
+                    )
                   : Column(
                       children: [
                         for (final r in absences!.requests)
@@ -160,19 +178,15 @@ class _Body extends ConsumerWidget {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        r.dates.map(_niceDate).join(', '),
+                                        r.dates
+                                            .map(_niceDate)
+                                            .join(context.tr(', ', '، ')),
                                         style: text.titleSmall,
                                       ),
                                       MutedText(
                                         [
                                           r.className,
-                                          _reasons
-                                              .firstWhere(
-                                                (x) => x.$1 == r.reason,
-                                                orElse: () =>
-                                                    (r.reason, r.reason),
-                                              )
-                                              .$2,
+                                          _reasonLabel(context, r.reason),
                                         ]
                                             .where((s) => s.isNotEmpty)
                                             .join(' · '),
@@ -189,9 +203,11 @@ class _Body extends ConsumerWidget {
                                 ),
                                 ToneChip(
                                   label: switch (r.status) {
-                                    'approved' => 'Approved',
-                                    'declined' => 'Declined',
-                                    _ => 'Waiting',
+                                    'approved' =>
+                                      context.tr('Approved', 'اتقبل'),
+                                    'declined' =>
+                                      context.tr('Declined', 'اترفض'),
+                                    _ => context.tr('Waiting', 'مستني الرد'),
                                   },
                                   tone: switch (r.status) {
                                     'approved' => t.success,
@@ -211,13 +227,17 @@ class _Body extends ConsumerWidget {
         if (a.online.isNotEmpty) ...[
           const SizedBox(height: 16),
           SectionCard(
-            title: 'Extra online sessions',
+            title: context.tr('Extra online sessions', 'حصص أونلاين إضافية'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const MutedText(
-                  'Optional sessions open to everyone. Missing one is not an '
-                  'absence.',
+                MutedText(
+                  context.tr(
+                    'Optional sessions open to everyone. Missing one is not an '
+                        'absence.',
+                    'حصص اختيارية مفتوحة للكل، ولو فاتت حصة منهم مش بتتحسب '
+                        'غياب.',
+                  ),
                   maxLines: 3,
                 ),
                 const SizedBox(height: 8),
@@ -230,12 +250,18 @@ class _Body extends ConsumerWidget {
                           child: Text(
                             w.weekStart == null
                                 ? w.label
-                                : 'Week of ${parentDate(w.weekStart)}',
+                                : context.tr(
+                                    'Week of ${parentDate(w.weekStart)}',
+                                    'أسبوع ${parentDate(w.weekStart)}',
+                                  ),
                             style: text.titleSmall,
                           ),
                         ),
                         ToneChip(
-                          label: '${w.attended} of ${w.perWeek}',
+                          label: context.tr(
+                            '${w.attended} of ${w.perWeek}',
+                            '${w.attended} من ${w.perWeek}',
+                          ),
                           tone: w.attended >= w.perWeek ? t.success : t.neutral,
                           outlined: false,
                         ),
@@ -248,9 +274,14 @@ class _Body extends ConsumerWidget {
         ],
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Sessions',
+          title: context.tr('Sessions', 'الحصص'),
           child: a.sessions.isEmpty
-              ? const MutedText('No sessions recorded yet.')
+              ? MutedText(
+                  context.tr(
+                    'No sessions recorded yet.',
+                    'لسه مفيش حصص متسجلة.',
+                  ),
+                )
               : ResponsiveGrid(
                   phone: 1,
                   tablet: 2,
@@ -284,8 +315,13 @@ class _Body extends ConsumerWidget {
         ..invalidate(parentAbsencesProvider(child.id))
         ..invalidate(parentAttendanceProvider((child.id, course)));
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sent. The team will look at it and reply here.'),
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Sent. The team will look at it and reply here.',
+              'اتبعت. الفريق هيراجعه ويرد على حضرتك هنا.',
+            ),
+          ),
         ),
       );
     }
@@ -326,11 +362,17 @@ class _SessionRow extends StatelessWidget {
                   color: t.primary,
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   alignment: Alignment.center,
-                  child: Text(
-                    d == null ? '' : DateFormat('MMM').format(d),
-                    style: text.labelSmall?.copyWith(
-                      color: t.onPrimary,
-                      fontWeight: FontWeight.w700,
+                  // Arabic has no short month names, so a long one shrinks
+                  // to fit rather than wrapping.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      d == null ? '' : DateFormat('MMM').format(d),
+                      maxLines: 1,
+                      style: text.labelSmall?.copyWith(
+                        color: t.onPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -447,9 +489,14 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
           );
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
+      if (!mounted) return;
       setState(
-        () => _error =
-            e is AppFailure ? e.message : 'This could not be sent. Try again.',
+        () => _error = e is AppFailure
+            ? context.trMessage(e.message)
+            : context.tr(
+                'This could not be sent. Try again.',
+                'حصلت مشكلة ومتبعتش. حاول تاني.',
+              ),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -472,12 +519,17 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Report an absence', style: text.titleLarge),
+            Text(
+              context.tr('Report an absence', 'إبلاغ عن غياب'),
+              style: text.titleLarge,
+            ),
             const SizedBox(height: 16),
             if (widget.absences.classes.length > 1) ...[
               DropdownButtonFormField<String>(
                 initialValue: _class,
-                decoration: const InputDecoration(labelText: 'Class'),
+                decoration: InputDecoration(
+                  labelText: context.tr('Class', 'الكورس'),
+                ),
                 items: [
                   for (final (id, name) in widget.absences.classes)
                     DropdownMenuItem(value: id, child: Text(name)),
@@ -486,7 +538,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
               ),
               const SizedBox(height: 14),
             ],
-            const MutedText('Date or dates'),
+            MutedText(context.tr('Date or dates', 'أيام الغياب')),
             const SizedBox(height: 6),
             for (final (i, d) in _dates.indexed)
               Padding(
@@ -502,7 +554,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                     ),
                     if (_dates.length > 1)
                       IconButton(
-                        tooltip: 'Remove this date',
+                        tooltip: context.tr('Remove this date', 'شيل اليوم ده'),
                         onPressed: () => setState(() => _dates.removeAt(i)),
                         icon: const Icon(Icons.close_rounded),
                       ),
@@ -511,9 +563,12 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
               ),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: MutedText(
-                    'Any coming date, or up to 7 days back.',
+                    context.tr(
+                      'Any coming date, or up to 7 days back.',
+                      'أي يوم جاي، أو لحد 7 أيام فاتوا.',
+                    ),
                     maxLines: 2,
                   ),
                 ),
@@ -521,17 +576,19 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                   TextButton.icon(
                     onPressed: () => setState(() => _dates.add(_firstDate())),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add another date'),
+                    label: Text(context.tr('Add another date', 'ضيف يوم تاني')),
                   ),
               ],
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               initialValue: _reason,
-              decoration: const InputDecoration(labelText: 'Reason'),
+              decoration: InputDecoration(
+                labelText: context.tr('Reason', 'السبب'),
+              ),
               items: [
-                for (final (v, label) in _reasons)
-                  DropdownMenuItem(value: v, child: Text(label)),
+                for (final (v, en, ar) in _reasons)
+                  DropdownMenuItem(value: v, child: Text(context.tr(en, ar))),
               ],
               onChanged: (v) => setState(() => _reason = v ?? _reason),
             ),
@@ -541,15 +598,24 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
               maxLength: 500,
               minLines: 2,
               maxLines: 4,
-              decoration: const InputDecoration(labelText: 'Note (optional)'),
+              decoration: InputDecoration(
+                labelText: context.tr('Note (optional)', 'ملاحظة (اختياري)'),
+              ),
             ),
-            const MutedText("Photo, e.g. a doctor's note (optional)"),
+            MutedText(
+              context.tr(
+                "Photo, e.g. a doctor's note (optional)",
+                'صورة، زي تقرير الدكتور (اختياري)',
+              ),
+            ),
             const SizedBox(height: 6),
             OutlinedButton.icon(
               onPressed: _choosePhoto,
               icon: const Icon(Icons.attach_file_rounded),
               label: Text(
-                _photo == null ? 'Choose photo' : _photo!.uri.pathSegments.last,
+                _photo == null
+                    ? context.tr('Choose photo', 'اختار صورة')
+                    : _photo!.uri.pathSegments.last,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -569,7 +635,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
                       height: 18,
                       child: BrandLoader(),
                     )
-                  : const Text('Send'),
+                  : Text(context.tr('Send', 'إرسال')),
             ),
           ],
         ),

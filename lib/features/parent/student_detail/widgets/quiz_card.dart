@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/design/layout.dart';
 import '../../../../core/design/surfaces.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/l10n/language.dart';
 import '../models/quiz.dart';
 
 class QuizCard extends StatelessWidget {
@@ -59,15 +60,18 @@ class _ScoreChip extends StatelessWidget {
       );
     }
     if (item.status == 'submitted') {
-      return ToneChip(label: 'Submitted', tone: t.info);
+      return ToneChip(label: context.tr('Submitted', 'اتسلم'), tone: t.info);
     }
     // Everything unmarked used to read "Upcoming" — including a quiz the
     // server calls `late`, three weeks past its date. The word the student's
     // own Tasks tab uses for the same quiz.
     if (item.status == 'late' ||
         (item.dueDate?.isBefore(DateTime.now()) ?? false)) {
-      return ToneChip(label: 'Overdue', tone: t.danger);
+      return ToneChip(
+        label: context.tr('Overdue', 'فات ميعاده'),
+        tone: t.danger,
+      );
     }
-    return ToneChip(label: 'Upcoming', tone: t.neutral);
+    return ToneChip(label: context.tr('Upcoming', 'لسه جاي'), tone: t.neutral);
   }
 }

@@ -7,6 +7,7 @@ import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
+import '../../core/l10n/language.dart';
 import '../../core/utils/legal_links.dart';
 import '../auth/domain/student_user.dart';
 import '../auth/presentation/auth_controller.dart';
@@ -43,7 +44,8 @@ class ParentHomeScreen extends ConsumerWidget {
               name: s.name,
               firstName: s.name.split(' ').first,
               avatarUrl: s.avatarUrl,
-              courseLine: s.grade == null ? '' : _formatGrade(s.grade!),
+              courseLine:
+                  s.grade == null ? '' : _formatGrade(context, s.grade!),
             ),
         ];
     final missing = mine?.missing ?? const <String>[];
@@ -70,28 +72,43 @@ class ParentHomeScreen extends ConsumerWidget {
         onRefresh: () async => ref.invalidate(parentMeProvider),
         children: [
           BrandHero(
-            title: first.isEmpty ? 'Parent portal' : 'Hello,\n$first',
+            title: first.isEmpty
+                ? context.tr('Parent portal', 'بوابة ولي الأمر')
+                : context.tr('Hello,\n$first', 'أهلاً،\n$first'),
             subtitle: children.isEmpty
-                ? 'Your child’s assignments, exams and attendance.'
-                : '${children.length} '
-                    '${children.length == 1 ? 'child' : 'children'} '
-                    'linked to your account.',
+                ? context.tr(
+                    'Your child’s assignments, exams and attendance.',
+                    'واجبات ابنك وامتحاناته وحضوره.',
+                  )
+                : context.tr(
+                    '${children.length} '
+                        '${children.length == 1 ? 'child' : 'children'} '
+                        'linked to your account.',
+                    '${_arChildren(children.length)} بحساب حضرتك.',
+                  ),
           ),
           if (mine != null && missing.isNotEmpty)
             SectionCard(
-              title: 'Welcome. A few details first',
+              title: context.tr(
+                'Welcome. A few details first',
+                'أهلاً بحضرتك. محتاجين شوية بيانات الأول',
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const MutedText(
-                    'So the team knows who they are talking to. You can '
-                    'change these later in your profile.',
+                  MutedText(
+                    context.tr(
+                      'So the team knows who they are talking to. You can '
+                          'change these later in your profile.',
+                      'علشان الفريق يعرف بيكلّم مين. وحضرتك تقدر تغيّرها '
+                          'بعدين من صفحة حسابي.',
+                    ),
                     maxLines: 3,
                   ),
                   const SizedBox(height: 14),
                   DetailsForm(
                     me: mine,
-                    submitLabel: 'Continue',
+                    submitLabel: context.tr('Continue', 'متابعة'),
                     onSaved: () => ref.invalidate(parentMeProvider),
                   ),
                 ],
@@ -100,11 +117,18 @@ class ParentHomeScreen extends ConsumerWidget {
           else if (children.isEmpty && me.isLoading)
             const SkeletonBox(height: 96, radius: 16)
           else if (children.isEmpty)
-            const Glass(
+            Glass(
               child: EmptyState(
-                title: 'No students linked yet',
-                message: "Ask the school to link your phone number to your "
-                    "child's account.",
+                title: context.tr(
+                  'No students linked yet',
+                  'لسه مفيش طلاب مربوطين بحساب حضرتك',
+                ),
+                message: context.tr(
+                  "Ask the school to link your phone number to your "
+                      "child's account.",
+                  'ياريت حضرتك تطلب من فريق مستر لؤي يربط رقم موبايلك '
+                      'بحساب ابنك.',
+                ),
                 icon: Icons.family_restroom_rounded,
               ),
             )
@@ -150,20 +174,23 @@ class ParentHomeBar extends ConsumerWidget implements PreferredSizeWidget {
                 child: fill,
               ),
             ),
-      title: const Row(
+      title: Row(
         children: [
           // The website's own mark for each mode.
-          BrandMark(height: 36),
-          SizedBox(width: 10),
+          const BrandMark(height: 36),
+          const SizedBox(width: 10),
           Flexible(
-            child: Text('Mr. Loay Motawie', overflow: TextOverflow.ellipsis),
+            child: Text(
+              context.tr('Mr. Loay Motawie', 'مستر لؤي مطاوع'),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
       actions: [
         ...extra,
         IconButton(
-          tooltip: 'Your profile',
+          tooltip: context.tr('Your profile', 'حسابي'),
           icon: const Icon(Icons.person_outline_rounded),
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const ParentProfileScreen()),
@@ -172,30 +199,40 @@ class ParentHomeBar extends ConsumerWidget implements PreferredSizeWidget {
         // Privacy and sign-out in a menu: as icons, four buttons left too
         // little room and cut off Mr. Loay's name.
         PopupMenuButton<String>(
-          tooltip: 'More',
+          tooltip: context.tr('More', 'المزيد'),
           icon: const Icon(Icons.more_vert_rounded),
           onSelected: (v) {
-            if (v == 'privacy') {
+            if (v == 'language') {
+              setParentArabic(ref, !context.isAr);
+            } else if (v == 'privacy') {
               LegalLinks.open(context, LegalLinks.privacyPolicy);
             } else if (v == 'signout') {
               // Navigation to the sign-in page is handled centrally.
               ref.read(authControllerProvider.notifier).logout();
             }
           },
-          itemBuilder: (_) => const [
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'language',
+              child: ListTile(
+                leading: const Icon(Icons.translate_rounded),
+                title: Text(context.isAr ? 'English' : 'العربية'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
             PopupMenuItem(
               value: 'privacy',
               child: ListTile(
-                leading: Icon(Icons.privacy_tip_outlined),
-                title: Text('Privacy policy'),
+                leading: const Icon(Icons.privacy_tip_outlined),
+                title: Text(context.tr('Privacy policy', 'سياسة الخصوصية')),
                 contentPadding: EdgeInsets.zero,
               ),
             ),
             PopupMenuItem(
               value: 'signout',
               child: ListTile(
-                leading: Icon(Icons.logout_rounded),
-                title: Text('Sign out'),
+                leading: const Icon(Icons.logout_rounded),
+                title: Text(context.tr('Sign out', 'تسجيل الخروج')),
                 contentPadding: EdgeInsets.zero,
               ),
             ),
@@ -208,11 +245,19 @@ class ParentHomeBar extends ConsumerWidget implements PreferredSizeWidget {
 }
 
 /// Formats a raw grade value: "9" → "Grade 9", "Grade 9" → "Grade 9".
-String _formatGrade(String raw) {
+String _formatGrade(BuildContext context, String raw) {
   final trimmed = raw.trim();
   if (trimmed.toLowerCase().startsWith('grade')) return trimmed;
-  return 'Grade $trimmed';
+  return context.tr('Grade $trimmed', 'الصف $trimmed');
 }
+
+/// "1 child", "2 children" in Arabic, with the word for linked after it.
+String _arChildren(int n) => switch (n) {
+      1 => 'ابن واحد مربوط',
+      2 => 'ابنين مربوطين',
+      _ when n % 100 >= 3 && n % 100 <= 10 => '$n أبناء مربوطين',
+      _ => '$n ابن مربوطين',
+    };
 
 class _ChildCard extends StatelessWidget {
   const _ChildCard({required this.child});

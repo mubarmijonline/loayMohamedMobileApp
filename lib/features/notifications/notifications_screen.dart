@@ -6,8 +6,18 @@ import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
+import '../../core/l10n/language.dart';
 import '../_shared/models.dart';
 import 'notifications_controller.dart';
+
+/// "3 unread", with the Arabic count words (1, 2, 3 to 10, 11 and over).
+String _unreadLabel(BuildContext context, int n) {
+  if (!context.isAr) return '$n unread';
+  if (n == 1) return 'إشعار واحد جديد';
+  if (n == 2) return 'إشعارين جداد';
+  if (n <= 10) return '$n إشعارات جديدة';
+  return '$n إشعار جديد';
+}
 
 /// Inbox, as the website's Notifications page: a hero with "Mark all as
 /// read", then one glass list with unread rows tinted.
@@ -54,21 +64,26 @@ class NotificationsScreen extends ConsumerWidget {
       onRefresh: ctrl.load,
       children: [
         BrandHero(
-          title: 'Notifications',
-          subtitle: 'Updates from your classes and teachers.',
+          title: context.tr('Notifications', 'الإشعارات'),
+          subtitle: context.tr(
+            'Updates from your classes and teachers.',
+            'كل جديد من الكورسات والمدرسين.',
+          ),
           stat: state.items.isEmpty
               ? null
               : unread == 0
-                  ? 'All read'
-                  : '$unread unread',
+                  ? context.tr('All read', 'كله مقروء')
+                  : _unreadLabel(context, unread),
         ),
         if (unread > 0)
           Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: OutlinedButton.icon(
               onPressed: ctrl.markAllRead,
               icon: const Icon(Icons.done_all_rounded, size: 18),
-              label: const Text('Mark all as read'),
+              label: Text(
+                context.tr('Mark all as read', 'اعتبرهم كلهم مقروءين'),
+              ),
             ),
           ),
         if (state.loading && state.items.isEmpty)
@@ -82,10 +97,13 @@ class NotificationsScreen extends ConsumerWidget {
             ],
           )
         else if (state.items.isEmpty)
-          const Glass(
+          Glass(
             child: EmptyState(
-              title: 'No notifications',
-              message: "You'll see updates here.",
+              title: context.tr('No notifications', 'لسه مفيش إشعارات'),
+              message: context.tr(
+                "You'll see updates here.",
+                'هتلاقي كل جديد هنا.',
+              ),
               icon: Icons.notifications_none_rounded,
             ),
           )
@@ -119,7 +137,9 @@ class NotificationsScreen extends ConsumerWidget {
     if (!standalone) return body;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(title: const Text('Notifications')),
+      appBar: AppBar(
+        title: Text(context.tr('Notifications', 'الإشعارات')),
+      ),
       body: body,
     );
   }

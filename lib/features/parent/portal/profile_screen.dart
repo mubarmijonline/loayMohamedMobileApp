@@ -5,6 +5,7 @@ import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/error/failures.dart';
+import '../../../core/l10n/language.dart';
 import '../../auth/presentation/auth_controller.dart';
 import 'models.dart';
 import 'repository.dart';
@@ -13,12 +14,14 @@ import 'widgets.dart';
 /// What the website said was wrong, and the field it is about. The website
 /// sends the field, but the shared error mapper keeps only the message, so
 /// the one field a message names outright is recovered from it.
-(String?, String) _problem(Object e) {
-  final message = e is AppFailure ? e.message : 'This could not be saved.';
+(String?, String) _problem(BuildContext context, Object e) {
+  final message = e is AppFailure
+      ? e.message
+      : context.tr('This could not be saved.', 'حصلت مشكلة ومتحفظش.');
   final field = message.toLowerCase().contains('current password')
       ? 'current_password'
       : null;
-  return (field, message);
+  return (field, context.trMessage(message));
 }
 
 /// The parent's profile, as the website's: details, the mobile they sign in
@@ -32,9 +35,12 @@ class ParentProfileScreen extends ConsumerWidget {
     return ParentPage(
       onRefresh: () async => ref.invalidate(parentMeProvider),
       children: [
-        const BrandHero(
-          title: 'Your profile',
-          subtitle: 'Your details, mobile and password.',
+        BrandHero(
+          title: context.tr('Your profile', 'حسابي'),
+          subtitle: context.tr(
+            'Your details, mobile and password.',
+            'بيانات حضرتك ورقم الموبايل وكلمة السر.',
+          ),
           portrait: false,
         ),
         AsyncSection<ParentMe>(
@@ -44,23 +50,42 @@ class ParentProfileScreen extends ConsumerWidget {
             phone: 1,
             tablet: 2,
             children: [
-              SectionCard(title: 'Your details', child: DetailsForm(me: m)),
               SectionCard(
-                title: 'Change your mobile',
+                title: context.tr('Your details', 'بيانات حضرتك'),
+                child: DetailsForm(me: m),
+              ),
+              SectionCard(
+                title: context.tr('Change your mobile', 'تغيير رقم الموبايل'),
                 child: _PhoneForm(me: m),
               ),
-              const SectionCard(
-                title: 'Change password',
-                child: _PasswordForm(),
+              SectionCard(
+                title: context.tr('Change password', 'تغيير كلمة السر'),
+                child: const _PasswordForm(),
+              ),
+              Glass(
+                // Transparent material so the tap ripple shows on the glass.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.translate_rounded),
+                    title: Text(context.tr('Language', 'اللغة')),
+                    trailing: Text(
+                      context.isAr ? 'العربية' : 'English',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    onTap: () => setParentArabic(ref, !context.isAr),
+                  ),
+                ),
               ),
               Glass(
                 child: Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
                     onPressed: () =>
                         ref.read(authControllerProvider.notifier).logout(),
                     icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Sign out'),
+                    label: Text(context.tr('Sign out', 'تسجيل الخروج')),
                   ),
                 ),
               ),
@@ -123,7 +148,7 @@ class _DetailsFormState extends ConsumerState<DetailsForm> {
       setState(() => _done = true);
       widget.onSaved?.call();
     } on Object catch (e) {
-      if (mounted) setState(() => _problem_ = _problem(e));
+      if (mounted) setState(() => _problem_ = _problem(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -142,7 +167,7 @@ class _DetailsFormState extends ConsumerState<DetailsForm> {
           autofillHints: const [AutofillHints.name],
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: 'Your full name',
+            labelText: context.tr('Your full name', 'الاسم بالكامل'),
             errorText: _err('name'),
           ),
         ),
@@ -150,13 +175,22 @@ class _DetailsFormState extends ConsumerState<DetailsForm> {
         DropdownButtonFormField<String>(
           initialValue: _relation,
           decoration: InputDecoration(
-            labelText: "You are the child's",
+            labelText: context.tr("You are the child's", 'صلة حضرتك بالطالب'),
             errorText: _err('relation'),
           ),
-          items: const [
-            DropdownMenuItem(value: 'mother', child: Text('Mother')),
-            DropdownMenuItem(value: 'father', child: Text('Father')),
-            DropdownMenuItem(value: 'guardian', child: Text('Guardian')),
+          items: [
+            DropdownMenuItem(
+              value: 'mother',
+              child: Text(context.tr('Mother', 'الأم')),
+            ),
+            DropdownMenuItem(
+              value: 'father',
+              child: Text(context.tr('Father', 'الأب')),
+            ),
+            DropdownMenuItem(
+              value: 'guardian',
+              child: Text(context.tr('Guardian', 'ولي الأمر')),
+            ),
           ],
           onChanged: (v) => setState(() => _relation = v),
         ),
@@ -166,7 +200,7 @@ class _DetailsFormState extends ConsumerState<DetailsForm> {
           keyboardType: TextInputType.emailAddress,
           autofillHints: const [AutofillHints.email],
           decoration: InputDecoration(
-            labelText: 'Email (optional)',
+            labelText: context.tr('Email (optional)', 'الإيميل (اختياري)'),
             errorText: _err('email'),
           ),
         ),
@@ -176,16 +210,21 @@ class _DetailsFormState extends ConsumerState<DetailsForm> {
         ],
         if (_done && widget.onSaved == null) ...[
           const SizedBox(height: 10),
-          Text('Saved.', style: TextStyle(color: t.success.fg)),
+          Text(
+            context.tr('Saved.', 'تم الحفظ.'),
+            style: TextStyle(color: t.success.fg),
+          ),
         ],
         const SizedBox(height: 14),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: FilledButton(
             onPressed: _busy || _name.text.trim().isEmpty || _relation == null
                 ? null
                 : _save,
-            child: Text(widget.submitLabel ?? 'Save details'),
+            child: Text(
+              widget.submitLabel ?? context.tr('Save details', 'حفظ البيانات'),
+            ),
           ),
         ),
       ],
@@ -231,7 +270,7 @@ class _PhoneFormState extends ConsumerState<_PhoneForm> {
       _password.clear();
       if (mounted) setState(() => _done = true);
     } on Object catch (e) {
-      if (mounted) setState(() => _problem_ = _problem(e));
+      if (mounted) setState(() => _problem_ = _problem(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -245,7 +284,7 @@ class _PhoneFormState extends ConsumerState<_PhoneForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const MutedText('Mobile'),
+        MutedText(context.tr('Mobile', 'رقم الموبايل')),
         Text(
           widget.me.phone,
           style: Theme.of(context).textTheme.titleMedium,
@@ -258,12 +297,16 @@ class _PhoneFormState extends ConsumerState<_PhoneForm> {
           autofillHints: const [AutofillHints.telephoneNumber],
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: 'New mobile',
+            labelText: context.tr('New mobile', 'رقم الموبايل الجديد'),
             hintText: '01xxxxxxxxx',
             errorText: _err('phone'),
-            helperText: 'You will sign in with the new number, and the '
-                "school's messages go to it. Outside Egypt, start with your "
-                'country code, e.g. +60.',
+            helperText: context.tr(
+              'You will sign in with the new number, and the '
+                  "school's messages go to it. Outside Egypt, start with your "
+                  'country code, e.g. +60.',
+              'هتسجل دخول بالرقم الجديد، ورسايلنا هتوصل عليه. لو حضرتك برة '
+                  'مصر، ابدأ بكود الدولة، زي +60.',
+            ),
             helperMaxLines: 4,
           ),
         ),
@@ -274,7 +317,7 @@ class _PhoneFormState extends ConsumerState<_PhoneForm> {
           autofillHints: const [AutofillHints.password],
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: 'Current password',
+            labelText: context.tr('Current password', 'كلمة السر الحالية'),
             errorText: _err('current_password'),
           ),
         ),
@@ -285,18 +328,21 @@ class _PhoneFormState extends ConsumerState<_PhoneForm> {
         if (_done) ...[
           const SizedBox(height: 10),
           Text(
-            'Mobile changed. Use it next time you sign in.',
+            context.tr(
+              'Mobile changed. Use it next time you sign in.',
+              'اتغير رقم الموبايل. استخدمه المرة الجاية وانت بتسجل دخول.',
+            ),
             style: TextStyle(color: t.success.fg),
           ),
         ],
         const SizedBox(height: 14),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: FilledButton(
             onPressed: _busy || _phone.text.isEmpty || _password.text.isEmpty
                 ? null
                 : _save,
-            child: const Text('Save'),
+            child: Text(context.tr('Save', 'حفظ')),
           ),
         ),
       ],
@@ -340,7 +386,7 @@ class _PasswordFormState extends ConsumerState<_PasswordForm> {
       _next.clear();
       if (mounted) setState(() => _done = true);
     } on Object catch (e) {
-      if (mounted) setState(() => _problem_ = _problem(e));
+      if (mounted) setState(() => _problem_ = _problem(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -360,7 +406,7 @@ class _PasswordFormState extends ConsumerState<_PasswordForm> {
           autofillHints: const [AutofillHints.password],
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: 'Current password',
+            labelText: context.tr('Current password', 'كلمة السر الحالية'),
             errorText: _err('current_password'),
           ),
         ),
@@ -371,9 +417,12 @@ class _PasswordFormState extends ConsumerState<_PasswordForm> {
           autofillHints: const [AutofillHints.newPassword],
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: 'New password',
+            labelText: context.tr('New password', 'كلمة السر الجديدة'),
             errorText: _err('new_password'),
-            helperText: 'At least 6 characters.',
+            helperText: context.tr(
+              'At least 6 characters.',
+              '6 حروف على الأقل.',
+            ),
           ),
         ),
         if (_problem_ != null && _problem_!.$1 == null) ...[
@@ -382,16 +431,19 @@ class _PasswordFormState extends ConsumerState<_PasswordForm> {
         ],
         if (_done) ...[
           const SizedBox(height: 10),
-          Text('Password changed.', style: TextStyle(color: t.success.fg)),
+          Text(
+            context.tr('Password changed.', 'اتغيرت كلمة السر.'),
+            style: TextStyle(color: t.success.fg),
+          ),
         ],
         const SizedBox(height: 14),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: FilledButton(
             onPressed: _busy || _current.text.isEmpty || _next.text.isEmpty
                 ? null
                 : _save,
-            child: const Text('Save'),
+            child: Text(context.tr('Save', 'حفظ')),
           ),
         ),
       ],

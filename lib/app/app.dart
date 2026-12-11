@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:secure_application/secure_application.dart';
 
 import '../core/design/app_theme.dart';
 import '../core/error/failures.dart';
+import '../core/l10n/language.dart';
 import '../features/announcements/announcements_screen.dart';
 import '../features/assignments/assignment_detail_screen.dart';
 import '../features/assignments/assignments_screen.dart';
@@ -165,6 +168,17 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
     final navKey = ref.read(rootNavigatorKeyProvider);
     final themeMode = ref.watch(themeModeProvider);
 
+    // Parents may read the app in Arabic: right to left, Arabic dates and
+    // the system's own words (Copy, OK). Figures stay 0-9, as marks are
+    // written on the website and on papers.
+    final parent = ref.watch(
+      authControllerProvider.select((a) => a.user?.isParent ?? false),
+    );
+    final arabic = parent && ref.watch(parentArabicProvider);
+    final locale = Locale(arabic ? 'ar' : 'en');
+    DateFormat.useNativeDigitsByDefaultFor('ar', false);
+    Intl.defaultLocale = locale.languageCode;
+
     // Central logout handler — whenever auth transitions FROM authenticated (or
     // unknown) TO unauthenticated, push to /login and clear the entire stack.
     // This is the single source of truth for post-logout navigation so that
@@ -238,6 +252,9 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
+      locale: locale,
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) => SecureApplication(
         nativeRemoveDelay: 0,
         autoUnlockNative: true,

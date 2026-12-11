@@ -13,6 +13,7 @@ import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/error/failures.dart';
+import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
 
@@ -20,6 +21,20 @@ import 'repository.dart';
 
 String fmtNum(num n) =>
     n == n.roundToDouble() ? n.round().toString() : n.toStringAsFixed(1);
+
+/// A count in Egyptian Arabic: 1 واجب, 2 واجبين, 3 واجبات, 11 واجب.
+String arCount(int n, String one, String two, String few) => switch (n) {
+      1 => one,
+      2 => two,
+      >= 3 && <= 10 => '$n $few',
+      _ => '$n $one',
+    };
+
+String arPages(int n) => arCount(n, 'صفحة', 'صفحتين', 'صفحات');
+
+/// "17 / 20" kept in that order when the page reads right to left.
+String markText(num grade, num? max) =>
+    '\u2066${fmtNum(grade)} / ${max == null ? '-' : fmtNum(max)}\u2069';
 
 String parentDate(DateTime? d, {bool withDay = false}) {
   if (d == null) return '';
@@ -87,7 +102,12 @@ class AsyncSection<T> extends StatelessWidget {
         loading: () => SkeletonBox(height: skeleton, radius: 16),
         error: (e, _) => Glass(
           child: ErrorStateView(
-            message: e is AppFailure ? e.message : 'This could not be loaded.',
+            message: e is AppFailure
+                ? e.message
+                : context.tr(
+                    'This could not be loaded.',
+                    'حصلت مشكلة في التحميل.',
+                  ),
             onRetry: onRetry,
           ),
         ),
@@ -104,19 +124,32 @@ class StatePills extends StatelessWidget {
     final t = context.tokens;
     final s = row.states;
     final pills = <(String, Tone)>[
-      if (s.contains('overdue')) ('Not handed in', t.danger),
-      if (s.contains('pending')) ('Not due yet', t.neutral),
+      if (s.contains('overdue'))
+        (context.tr('Not handed in', 'ما اتسلمش'), t.danger),
+      if (s.contains('pending'))
+        (context.tr('Not due yet', 'لسه ما جاش ميعاده'), t.neutral),
       if (s.contains('submitted') && !s.contains('graded'))
-        (row.beingMarked ? 'Being marked' : 'Handed in', t.info),
-      if (s.contains('late')) ('Late', t.warning),
-      if (s.contains('graded')) ('Marked', t.success),
+        (
+          row.beingMarked
+              ? context.tr('Being marked', 'بيتصحح')
+              : context.tr('Handed in', 'اتسلم'),
+          t.info,
+        ),
+      if (s.contains('late')) (context.tr('Late', 'متأخر'), t.warning),
+      if (s.contains('graded')) (context.tr('Marked', 'اتصحح'), t.success),
       if (s.contains('cheated'))
         (
           row.cheatRole == 'copied'
-              ? 'Cheated: copied from a classmate'
+              ? context.tr(
+                  'Cheated: copied from a classmate',
+                  'غش: نقل من زميله',
+                )
               : row.cheatRole == 'gave answers'
-                  ? 'Cheated: gave answers to a classmate'
-                  : 'Cheated',
+                  ? context.tr(
+                      'Cheated: gave answers to a classmate',
+                      'غش: إدى الإجابات لزميله',
+                    )
+                  : context.tr('Cheated', 'غش'),
           t.danger,
         ),
     ];
@@ -217,8 +250,7 @@ class MarkRing extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${fmtNum(score.grade)} / '
-            '${score.max == null ? '-' : fmtNum(score.max!)}',
+            markText(score.grade, score.max),
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
               color: context.tokens.textSecondary,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -245,16 +277,30 @@ class ComparisonCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final c = comparison;
     final facts = <(String, String)>[
-      if (c.average != null) ('Class average', '${fmtNum(c.average!)}%'),
+      if (c.average != null)
+        (
+          context.tr('Class average', 'متوسط الفصل'),
+          '${fmtNum(c.average!)}%',
+        ),
       if (c.rankPosition != null && c.rankOf != null)
-        ('Rank', '${c.rankPosition} of ${c.rankOf}'),
-      if (c.highest != null) ('Highest mark', '${fmtNum(c.highest!)}%'),
+        (
+          context.tr('Rank', 'الترتيب'),
+          context.tr(
+            '${c.rankPosition} of ${c.rankOf}',
+            '${c.rankPosition} من ${c.rankOf}',
+          ),
+        ),
+      if (c.highest != null)
+        (
+          context.tr('Highest mark', 'أعلى درجة'),
+          '${fmtNum(c.highest!)}%',
+        ),
     ];
     final top = c.bands.isEmpty
         ? 1
         : c.bands.reduce((a, b) => a > b ? a : b).clamp(1, 1 << 30);
     return SectionCard(
-      title: 'Compared with the class',
+      title: context.tr('Compared with the class', 'مقارنة بالفصل'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -279,7 +325,7 @@ class ComparisonCard extends StatelessWidget {
             ),
           if (c.bands.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const MutedText('How the class did'),
+            MutedText(context.tr('How the class did', 'درجات الفصل كله')),
             const SizedBox(height: 8),
             Semantics(
               label: [
@@ -393,12 +439,23 @@ Future<void> openPortalPdf(
   String? classId,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  messenger.showSnackBar(SnackBar(content: Text('Opening $title…')));
+  final opening = context.tr('Opening $title…', 'جاري فتح $title…');
+  final noApp = context.tr(
+    'No app on this phone can open a PDF.',
+    'مفيش برنامج على الموبايل ده يفتح ملفات PDF.',
+  );
+  final failed = context.tr(
+    'This file could not be opened.',
+    'ما قدرناش نفتح الملف ده.',
+  );
+  final arabic = context.isAr;
+  messenger.showSnackBar(SnackBar(content: Text(opening)));
   try {
     final bytes =
         await ref.read(parentPortalProvider).file(url, classId: classId);
     final dir = await getTemporaryDirectory();
-    final safe = title.replaceAll(RegExp(r'[^A-Za-z0-9 _-]'), '').trim();
+    final safe =
+        title.replaceAll(RegExp(r'[^A-Za-z0-9\u0600-\u06FF _-]'), '').trim();
     final file = File(
       '${dir.path}/${safe.isEmpty ? 'document' : safe}.pdf',
     );
@@ -407,7 +464,7 @@ Future<void> openPortalPdf(
     messenger.hideCurrentSnackBar();
     if (result.type != ResultType.done) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('No app on this phone can open a PDF.')),
+        SnackBar(content: Text(noApp)),
       );
     }
   } on Object catch (e) {
@@ -415,7 +472,7 @@ Future<void> openPortalPdf(
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          e is AppFailure ? e.message : 'This file could not be opened.',
+          e is AppFailure ? failureText(e.message, arabic: arabic) : failed,
         ),
       ),
     );
@@ -429,44 +486,62 @@ class ReportsCard extends ConsumerWidget {
   final String childId;
   final String? classId;
 
-  static const _reports = [
-    (
-      'full',
-      'Full report',
-      'Assignments, exams, attendance and videos on one PDF',
-      Icons.summarize_outlined,
-    ),
-    (
-      'assignments',
-      'Assignments report',
-      'Every one so far, with marks and dates',
-      Icons.assessment_outlined,
-    ),
-    (
-      'exams',
-      'Exams report',
-      'Every one so far, with marks and dates',
-      Icons.assessment_outlined,
-    ),
-    (
-      'attendance',
-      'Attendance report',
-      'Every session, with dates and absences',
-      Icons.event_available_outlined,
-    ),
-  ];
+  static List<(String, String, String, IconData)> _reports(
+    BuildContext context,
+  ) =>
+      [
+        (
+          'full',
+          context.tr('Full report', 'التقرير الكامل'),
+          context.tr(
+            'Assignments, exams, attendance and videos on one PDF',
+            'الواجبات والامتحانات والحضور والفيديوهات في ملف PDF واحد',
+          ),
+          Icons.summarize_outlined,
+        ),
+        (
+          'assignments',
+          context.tr('Assignments report', 'تقرير الواجبات'),
+          context.tr(
+            'Every one so far, with marks and dates',
+            'كل الواجبات لحد دلوقتي، بالدرجات والمواعيد',
+          ),
+          Icons.assessment_outlined,
+        ),
+        (
+          'exams',
+          context.tr('Exams report', 'تقرير الامتحانات'),
+          context.tr(
+            'Every one so far, with marks and dates',
+            'كل الامتحانات لحد دلوقتي، بالدرجات والمواعيد',
+          ),
+          Icons.assessment_outlined,
+        ),
+        (
+          'attendance',
+          context.tr('Attendance report', 'تقرير الحضور'),
+          context.tr(
+            'Every session, with dates and absences',
+            'كل الحصص، بالمواعيد والغياب',
+          ),
+          Icons.event_available_outlined,
+        ),
+      ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final repo = ref.read(parentPortalProvider);
     return SectionCard(
-      title: 'Reports',
+      title: context.tr('Reports', 'التقارير'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const MutedText(
-            'Made the moment you open them, from the published marks.',
+          MutedText(
+            context.tr(
+              'Made the moment you open them, from the published marks.',
+              'بتتعمل أول ما حضرتك تفتحها، من الدرجات اللي اتنشرت.',
+            ),
             maxLines: 2,
           ),
           const SizedBox(height: 12),
@@ -475,7 +550,7 @@ class ReportsCard extends ConsumerWidget {
             tablet: 2,
             gap: 10,
             children: [
-              for (final (kind, title, hint, icon) in _reports)
+              for (final (kind, title, hint, icon) in _reports(context))
                 Material(
                   color: Colors.transparent,
                   child: InkWell(
@@ -545,7 +620,7 @@ class MissedStreakBanner extends StatelessWidget {
     final list = [
       for (final (title, due) in flag.missed)
         due == null ? title : '$title (${parentDate(due)})',
-    ].join(', ');
+    ].join(context.tr(', ', '، '));
     return Semantics(
       liveRegion: true,
       child: Glass(
@@ -560,8 +635,12 @@ class MissedStreakBanner extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '$firstName has not handed in the last '
-                    '${flag.count} assignments',
+                    context.tr(
+                      '$firstName has not handed in the last '
+                          '${flag.count} assignments',
+                      '$firstName ما سلّمش آخر '
+                          '${arCount(flag.count, 'واجب', 'واجبين', 'واجبات')}',
+                    ),
                     style: text.titleMedium?.copyWith(
                       color: t.danger.fg,
                       fontWeight: FontWeight.w700,
@@ -569,8 +648,12 @@ class MissedStreakBanner extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Not handed in: $list. Please check with $firstName and '
-                    'make sure the next assignment is handed in on time.',
+                    context.tr(
+                      'Not handed in: $list. Please check with $firstName and '
+                          'make sure the next assignment is handed in on time.',
+                      'ما اتسلمش: $list. ياريت حضرتك تتابع مع $firstName '
+                          'وتتأكد إن الواجب الجاي يتسلم في ميعاده.',
+                    ),
                     style: text.bodyMedium,
                   ),
                   if (onSee != null) ...[
@@ -581,7 +664,8 @@ class MissedStreakBanner extends StatelessWidget {
                         foregroundColor: t.onTone,
                       ),
                       onPressed: onSee,
-                      child: const Text('See assignments'),
+                      child:
+                          Text(context.tr('See assignments', 'شوف الواجبات')),
                     ),
                   ],
                 ],
@@ -608,15 +692,22 @@ class ContactCard extends StatelessWidget {
 
   Future<void> _whatsApp(BuildContext context) async {
     final digits = (contact.phone ?? '').replaceAll(RegExp(r'[^0-9]'), '');
-    final hello = 'Hello ${contact.name.split(' ').first}, I am $childName\'s '
-        'parent (${contact.className}).';
+    final first = contact.name.split(' ').first;
+    final hello = context.tr(
+      'Hello $first, I am $childName\'s parent (${contact.className}).',
+      'أهلاً $first، أنا ولي أمر $childName (${contact.className}).',
+    );
+    final notOpened = context.tr(
+      'WhatsApp ${contact.phone}',
+      'واتساب ${contact.phone}',
+    );
     final uri = Uri.parse(
       'https://wa.me/$digits?text=${Uri.encodeComponent(hello)}',
     );
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('WhatsApp ${contact.phone}')),
+        SnackBar(content: Text(notOpened)),
       );
     }
   }
@@ -638,20 +729,30 @@ class ContactCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                MutedText('$firstName\'s assistant'),
+                MutedText(
+                  context.tr('$firstName\'s assistant', 'مساعد $firstName'),
+                ),
                 Text(
                   contact.name,
                   style: Theme.of(context).textTheme.titleSmall,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                MutedText('For ${contact.className}'),
+                MutedText(
+                  context.tr(
+                    'For ${contact.className}',
+                    'فصل ${contact.className}',
+                  ),
+                ),
               ],
             ),
           ),
           if ((contact.phone ?? '').isNotEmpty)
             IconButton.filled(
-              tooltip: 'Message on WhatsApp',
+              tooltip: context.tr(
+                'Message on WhatsApp',
+                'ابعت رسالة على واتساب',
+              ),
               style: IconButton.styleFrom(
                 backgroundColor: t.success.fg,
                 foregroundColor: t.onTone,

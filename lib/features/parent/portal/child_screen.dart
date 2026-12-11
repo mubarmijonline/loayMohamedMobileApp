@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
+import '../../../core/l10n/language.dart';
 import 'attendance_screen.dart';
 import 'learning_screen.dart';
 import 'models.dart';
@@ -53,7 +54,7 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
             .courseLine;
 
     final notices = IconButton(
-      tooltip: 'Notifications',
+      tooltip: context.tr('Notifications', 'الإشعارات'),
       icon: const Icon(Icons.notifications_none_rounded),
       onPressed: () => _showNotices(context),
     );
@@ -77,7 +78,7 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
             runSpacing: 8,
             children: [
               for (final (id, label) in [
-                (null, 'All courses'),
+                (null, context.tr('All courses', 'كل الكورسات')),
                 for (final c in _child.classes) (c.id, c.name),
               ])
                 ChoiceChip(
@@ -92,10 +93,26 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
           tablet: 4,
           children: [
             for (final (label, icon, page) in [
-              ('Exams', Icons.fact_check_outlined, 0),
-              ('Assignments', Icons.assignment_outlined, 1),
-              ('Learning', Icons.play_circle_outline_rounded, 2),
-              ('Attendance', Icons.event_available_outlined, 3),
+              (
+                context.tr('Exams', 'الامتحانات'),
+                Icons.fact_check_outlined,
+                0,
+              ),
+              (
+                context.tr('Assignments', 'الواجبات'),
+                Icons.assignment_outlined,
+                1,
+              ),
+              (
+                context.tr('Learning', 'المحتوى'),
+                Icons.play_circle_outline_rounded,
+                2,
+              ),
+              (
+                context.tr('Attendance', 'الحضور'),
+                Icons.event_available_outlined,
+                3,
+              ),
             ])
               Glass(
                 padding: const EdgeInsets.symmetric(
@@ -155,16 +172,29 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               children: [
                 Text(
-                  'Notifications',
+                  context.tr('Notifications', 'الإشعارات'),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 12),
                 ...notices.when(
                   loading: () => const [LinearProgressIndicator()],
-                  error: (_, __) =>
-                      const [MutedText('These could not be loaded.')],
+                  error: (_, __) => [
+                    MutedText(
+                      context.tr(
+                        'These could not be loaded.',
+                        'حصلت مشكلة وما قدرناش نحمّل الإشعارات.',
+                      ),
+                    ),
+                  ],
                   data: (list) => list.isEmpty
-                      ? const [MutedText('Nothing new from the school yet.')]
+                      ? [
+                          MutedText(
+                            context.tr(
+                              'Nothing new from the school yet.',
+                              'لسه مفيش جديد من فريق مستر لؤي.',
+                            ),
+                          ),
+                        ]
                       : [
                           for (final n in list)
                             ListTile(
@@ -228,49 +258,75 @@ class _SummaryBody extends ConsumerWidget {
         ResponsiveGrid(
           children: [
             FactTile(
-              label: 'Exams average',
+              label: context.tr('Exams average', 'متوسط الامتحانات'),
               value: s.examsAverage == null ? '-' : fmtNum(s.examsAverage!),
               unit: s.examsAverage == null ? null : '%',
               progress: s.examsAverage,
               foot: s.examsAverage == null
-                  ? const MutedText('No published marks yet', maxLines: 2)
+                  ? MutedText(
+                      context.tr(
+                        'No published marks yet',
+                        'لسه مفيش درجات متعلنة',
+                      ),
+                      maxLines: 2,
+                    )
                   : ToneChip(
                       label: s.examsAverage! >= 50
-                          ? 'On track'
-                          : 'Needs attention',
+                          ? context.tr('On track', 'ماشي كويس')
+                          : context.tr('Needs attention', 'محتاج متابعة'),
                       tone: percentTone(context, s.examsAverage),
                       outlined: false,
                     ),
             ),
             FactTile(
-              label: 'Assignments',
+              label: context.tr('Assignments', 'الواجبات'),
               value:
                   s.homeworkAverage == null ? '-' : fmtNum(s.homeworkAverage!),
               unit: s.homeworkAverage == null ? null : '%',
               progress: s.homeworkAverage,
               foot: MutedText(
-                '${s.homeworkHandedIn} of ${s.homeworkDue} handed in',
+                context.tr(
+                  '${s.homeworkHandedIn} of ${s.homeworkDue} handed in',
+                  'اتسلم ${s.homeworkHandedIn} من ${s.homeworkDue}',
+                ),
               ),
             ),
             FactTile(
-              label: 'Attendance',
+              label: context.tr('Attendance', 'الحضور'),
               value: s.attendanceRate == null ? '-' : fmtNum(s.attendanceRate!),
               unit: s.attendanceRate == null ? null : '%',
               foot: absent > 0
-                  ? ToneChip(label: '$absent absent', tone: t.danger)
+                  ? ToneChip(
+                      label: context.tr(
+                        '$absent absent',
+                        'غايب ${_arTimes(absent)}',
+                      ),
+                      tone: t.danger,
+                    )
                   : excused > 0
-                      ? ToneChip(label: '$excused excused', tone: t.warning)
+                      ? ToneChip(
+                          label: context.tr(
+                            '$excused excused',
+                            'غايب بعذر ${_arTimes(excused)}',
+                          ),
+                          tone: t.warning,
+                        )
                       : s.onlineThisWeek == null
                           ? null
                           : MutedText(
-                              'Extra online this week: '
-                              '${s.onlineThisWeek!.attended} of '
-                              '${s.onlineThisWeek!.perWeek}',
+                              context.tr(
+                                'Extra online this week: '
+                                    '${s.onlineThisWeek!.attended} of '
+                                    '${s.onlineThisWeek!.perWeek}',
+                                'أونلاين إضافي الأسبوع ده: '
+                                    '${s.onlineThisWeek!.attended} من '
+                                    '${s.onlineThisWeek!.perWeek}',
+                              ),
                               maxLines: 2,
                             ),
             ),
             FactTile(
-              label: 'Lessons watched',
+              label: context.tr('Lessons watched', 'الدروس اللي اتشافت'),
               value: '${s.lessonsWatched}',
               unit: '/${s.lessonsTotal}',
               progress: s.lessonsTotal == 0
@@ -281,31 +337,41 @@ class _SummaryBody extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Exams so far',
+          title: context.tr('Exams so far', 'الامتحانات لحد دلوقتي'),
           trailing: latest == null
               ? null
               : TextButton(
                   onPressed: () => onOpen(
                     ParentWorkDetailScreen(child: child, workId: latest.id),
                   ),
-                  child: const Text('View paper'),
+                  child: Text(context.tr('View paper', 'شوف الورقة')),
                 ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (s.examTrend.isEmpty)
-                const MutedText(
-                  'Marked exams appear here once they are published.',
+                MutedText(
+                  context.tr(
+                    'Marked exams appear here once they are published.',
+                    'الامتحانات اللي اتصححت هتظهر هنا أول ما تتعلن.',
+                  ),
                   maxLines: 2,
                 )
               else
                 TrendBars(points: s.examTrend),
               if (latest != null && latest.parentNote.isNotEmpty) ...[
                 Divider(height: 28, color: t.border),
-                MutedText('A note for you · ${latest.title}', maxLines: 2),
+                MutedText(
+                  context.tr(
+                    'A note for you · ${latest.title}',
+                    'ملاحظة لحضرتك · ${latest.title}',
+                  ),
+                  maxLines: 2,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   latest.parentNote,
+                  textDirection: proseDirection(latest.parentNote),
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ],
@@ -314,9 +380,14 @@ class _SummaryBody extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Coming up',
+          title: context.tr('Coming up', 'المواعيد الجاية'),
           child: s.comingUp.isEmpty
-              ? const MutedText('Nothing due right now.')
+              ? MutedText(
+                  context.tr(
+                    'Nothing due right now.',
+                    'مفيش حاجة مطلوبة دلوقتي.',
+                  ),
+                )
               : Column(
                   children: [
                     for (final a in s.comingUp)
@@ -333,7 +404,10 @@ class _SummaryBody extends ConsumerWidget {
                             if (child.classes.length > 1 && course == null)
                               a.className,
                             if (a.dueAt != null)
-                              'Due ${parentDate(a.dueAt, withDay: true)}',
+                              context.tr(
+                                'Due ${parentDate(a.dueAt, withDay: true)}',
+                                'آخر ميعاد ${parentDate(a.dueAt, withDay: true)}',
+                              ),
                           ].join(' · '),
                         ),
                         onTap: () => onOpen(
@@ -347,29 +421,37 @@ class _SummaryBody extends ConsumerWidget {
         ReportsCard(childId: child.id, classId: course),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Latest material',
+          title: context.tr('Latest material', 'أحدث المحتوى'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  const Expanded(child: MutedText('New videos')),
+                  Expanded(
+                    child: MutedText(
+                      context.tr('New videos', 'فيديوهات جديدة'),
+                    ),
+                  ),
                   TextButton(
                     onPressed: () => onOpen(
                       ParentLearningScreen(child: child, course: course),
                     ),
-                    child: const Text('See all'),
+                    child: Text(context.tr('See all', 'عرض الكل')),
                   ),
                 ],
               ),
               if (s.latestVideos.isEmpty)
-                const MutedText('No lessons yet.')
+                MutedText(context.tr('No lessons yet.', 'لسه مفيش دروس.'))
               else
                 for (final v in s.latestVideos) LessonRow(lesson: v),
               Divider(height: 28, color: t.border),
               Row(
                 children: [
-                  const Expanded(child: MutedText('New session PDFs')),
+                  Expanded(
+                    child: MutedText(
+                      context.tr('New session PDFs', 'ملفات الحصص الجديدة'),
+                    ),
+                  ),
                   TextButton(
                     onPressed: () => onOpen(
                       ParentLearningScreen(
@@ -378,19 +460,27 @@ class _SummaryBody extends ConsumerWidget {
                         tab: LearningTab.pdfs,
                       ),
                     ),
-                    child: const Text('See all'),
+                    child: Text(context.tr('See all', 'عرض الكل')),
                   ),
                 ],
               ),
               if (s.latestPdfs.isEmpty)
-                const MutedText('No session PDFs yet.')
+                MutedText(
+                  context.tr(
+                    'No session PDFs yet.',
+                    'لسه مفيش ملفات للحصص.',
+                  ),
+                )
               else
                 for (final p in s.latestPdfs) FileRow(file: p),
               const SizedBox(height: 8),
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: ToneChip(
-                  label: '${child.firstName} can read these',
+                  label: context.tr(
+                    '${child.firstName} can read these',
+                    'متاحة لـ${child.firstName} كمان',
+                  ),
                   tone: t.info,
                   outlined: false,
                 ),
@@ -401,7 +491,7 @@ class _SummaryBody extends ConsumerWidget {
         if (contacts.isNotEmpty) ...[
           const SizedBox(height: 16),
           SectionCard(
-            title: 'Questions?',
+            title: context.tr('Questions?', 'عند حضرتك سؤال؟'),
             child: Column(
               children: [
                 for (final c in contacts) ...[
@@ -420,3 +510,11 @@ class _SummaryBody extends ConsumerWidget {
     );
   }
 }
+
+/// "3 times" in Arabic: مرة، مرتين، 3 مرات، 11 مرة.
+String _arTimes(int n) => switch (n) {
+      1 => 'مرة',
+      2 => 'مرتين',
+      _ when n % 100 >= 3 && n % 100 <= 10 => '$n مرات',
+      _ => '$n مرة',
+    };

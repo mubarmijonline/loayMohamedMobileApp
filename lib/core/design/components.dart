@@ -7,6 +7,7 @@ import 'app_palette.dart';
 import 'surfaces.dart';
 import 'tokens.dart';
 import 'app_spacing.dart';
+import '../l10n/language.dart';
 
 class AppLogo extends StatelessWidget {
   const AppLogo({
@@ -519,15 +520,15 @@ class ErrorStateView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return EmptyState(
-      title: 'Something went wrong',
-      message: message,
+      title: context.tr('Something went wrong', 'حصلت مشكلة'),
+      message: context.trMessage(message),
       icon: Icons.cloud_off_rounded,
       action: onRetry == null
           ? null
           : OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Retry'),
+              label: Text(context.tr('Retry', 'حاول تاني')),
             ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
+import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'widgets.dart';
@@ -40,7 +41,7 @@ class _ParentLearningScreenState extends ConsumerState<ParentLearningScreen> {
       onRefresh: () async => ref.invalidate(parentLearningProvider(view)),
       children: [
         BrandHero(
-          title: 'Learning',
+          title: context.tr('Learning', 'المحتوى'),
           subtitle: widget.child.name,
           portrait: false,
         ),
@@ -55,21 +56,40 @@ class _ParentLearningScreenState extends ConsumerState<ParentLearningScreen> {
                 child: Row(
                   children: [
                     for (final (tab, label) in [
-                      (LearningTab.videos, 'Videos (${l.lessons.length})'),
+                      (
+                        LearningTab.videos,
+                        context.tr(
+                          'Videos (${l.lessons.length})',
+                          'الفيديوهات (${l.lessons.length})',
+                        ),
+                      ),
                       if (l.pastPapers.isNotEmpty)
                         (
                           LearningTab.pastPapers,
-                          'Past Paper Videos (${l.pastPapers.length})',
+                          context.tr(
+                            'Past Paper Videos (${l.pastPapers.length})',
+                            'فيديوهات الامتحانات السابقة '
+                                '(${l.pastPapers.length})',
+                          ),
                         ),
                       (
                         LearningTab.pdfs,
-                        'Session PDFs (${l.sessionPdfs.length})',
+                        context.tr(
+                          'Session PDFs (${l.sessionPdfs.length})',
+                          'ملفات الحصص (${l.sessionPdfs.length})',
+                        ),
                       ),
-                      (LearningTab.sheets, 'Sheets (${l.sheets.length})'),
-                      (LearningTab.reports, 'Reports'),
+                      (
+                        LearningTab.sheets,
+                        context.tr(
+                          'Sheets (${l.sheets.length})',
+                          'الشيتات (${l.sheets.length})',
+                        ),
+                      ),
+                      (LearningTab.reports, context.tr('Reports', 'التقارير')),
                     ])
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsetsDirectional.only(end: 8),
                         child: ChoiceChip(
                           label: Text(label),
                           selected: _tab == tab,
@@ -83,21 +103,32 @@ class _ParentLearningScreenState extends ConsumerState<ParentLearningScreen> {
               switch (_tab) {
                 LearningTab.videos => _Lessons(
                     lessons: l.lessons,
-                    empty: 'No lessons yet.',
+                    empty: context.tr('No lessons yet.', 'لسه مفيش دروس.'),
                   ),
                 LearningTab.pastPapers => _Lessons(
                     lessons: l.pastPapers,
-                    empty: 'No past paper videos yet.',
+                    empty: context.tr(
+                      'No past paper videos yet.',
+                      'لسه مفيش فيديوهات امتحانات سابقة.',
+                    ),
                   ),
                 LearningTab.pdfs => SectionCard(
-                    title: 'Session PDFs',
+                    title: context.tr('Session PDFs', 'ملفات الحصص'),
                     trailing: ToneChip(
-                      label: '${widget.child.firstName} can read these',
+                      label: context.tr(
+                        '${widget.child.firstName} can read these',
+                        'متاحة لـ${widget.child.firstName} كمان',
+                      ),
                       tone: context.tokens.info,
                       outlined: false,
                     ),
                     child: l.sessionPdfs.isEmpty
-                        ? const MutedText('No session PDFs yet.')
+                        ? MutedText(
+                            context.tr(
+                              'No session PDFs yet.',
+                              'لسه مفيش ملفات للحصص.',
+                            ),
+                          )
                         : ResponsiveGrid(
                             phone: 2,
                             tablet: 4,
@@ -107,9 +138,11 @@ class _ParentLearningScreenState extends ConsumerState<ParentLearningScreen> {
                           ),
                   ),
                 LearningTab.sheets => SectionCard(
-                    title: 'Sheets',
+                    title: context.tr('Sheets', 'الشيتات'),
                     child: l.sheets.isEmpty
-                        ? const MutedText('No sheets yet.')
+                        ? MutedText(
+                            context.tr('No sheets yet.', 'لسه مفيش شيتات.'),
+                          )
                         : Column(
                             children: [
                               for (final s in l.sheets)
@@ -148,7 +181,7 @@ class _Lessons extends StatelessWidget {
       children: [
         for (final e in groups.entries) ...[
           SectionCard(
-            title: e.key.isEmpty ? 'Videos' : e.key,
+            title: e.key.isEmpty ? context.tr('Videos', 'الفيديوهات') : e.key,
             trailing: MutedText(
               '${e.value.where((l) => l.watched).length}/${e.value.length}',
             ),
@@ -217,22 +250,36 @@ class LessonRow extends StatelessWidget {
                 ),
                 MutedText(
                   [
-                    if (l.durationSeconds > 0) '$minutes min',
+                    if (l.durationSeconds > 0)
+                      context.tr('$minutes min', _arMinutes(minutes)),
                     if (l.lastWatchedAt != null)
-                      'Last watched ${parentDate(l.lastWatchedAt)}',
+                      context.tr(
+                        'Last watched ${parentDate(l.lastWatchedAt)}',
+                        'آخر مشاهدة ${parentDate(l.lastWatchedAt)}',
+                      ),
                   ].join(' · '),
                 ),
                 const SizedBox(height: 4),
                 if (l.watched)
-                  ToneChip(label: 'Watched', tone: t.success, outlined: false)
+                  ToneChip(
+                    label: context.tr('Watched', 'اتشاف'),
+                    tone: t.success,
+                    outlined: false,
+                  )
                 else if (l.percent > 0)
                   ToneChip(
-                    label: 'Partially watched · ${fmtNum(l.percent)}%',
+                    label: context.tr(
+                      'Partially watched · ${fmtNum(l.percent)}%',
+                      'اتشاف جزء منه · \u2066${fmtNum(l.percent)}%\u2069',
+                    ),
                     tone: t.info,
                     outlined: false,
                   )
                 else
-                  ToneChip(label: 'Not started', tone: t.neutral),
+                  ToneChip(
+                    label: context.tr('Not started', 'لسه ما اتشافش'),
+                    tone: t.neutral,
+                  ),
               ],
             ),
           ),
@@ -256,7 +303,10 @@ class FileRow extends ConsumerWidget {
     final when = file.at == null
         ? ''
         : dueLabel
-            ? 'Due ${parentDate(file.at)}'
+            ? context.tr(
+                'Due ${parentDate(file.at)}',
+                'آخر ميعاد ${parentDate(file.at)}',
+              )
             : parentDate(file.at);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -288,7 +338,7 @@ class FileRow extends ConsumerWidget {
               ),
             ),
             Text(
-              'View',
+              context.tr('View', 'عرض'),
               style: Theme.of(context)
                   .textTheme
                   .labelLarge
@@ -340,3 +390,11 @@ class _PdfTile extends ConsumerWidget {
         ),
       );
 }
+
+/// "12 min" in Arabic: دقيقة، دقيقتين، 3 دقايق، 11 دقيقة.
+String _arMinutes(int n) => switch (n) {
+      1 => 'دقيقة',
+      2 => 'دقيقتين',
+      _ when n % 100 >= 3 && n % 100 <= 10 => '$n دقايق',
+      _ => '$n دقيقة',
+    };

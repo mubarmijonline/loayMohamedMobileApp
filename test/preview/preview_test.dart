@@ -5,6 +5,8 @@
 //   flutter test test/preview --dart-define=PREVIEW_OUT=/some/dir
 // Writes <screen>-<phone|tablet>-<light|dark>.png there. Every name, mark and
 // date below is made up.
+import 'package:intl/intl.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -544,6 +546,11 @@ void main() {
     'parent-home': () => const ParentHomeScreen(),
     ...areaScreens,
   };
+  // The parent side again in Arabic, right to left: 'parent-home@ar'.
+  screens.addAll({
+    for (final e in screens.entries.toList())
+      if (e.key.startsWith('parent')) '${e.key}@ar': e.value,
+  });
 
   for (final screen in screens.entries) {
     for (final size in _sizes.entries) {
@@ -583,6 +590,9 @@ void main() {
             addTearDown(tester.view.reset);
 
             final boundary = GlobalKey();
+            // As the app does for an Arabic parent (lib/app/app.dart).
+            DateFormat.useNativeDigitsByDefaultFor('ar', false);
+            Intl.defaultLocale = screen.key.endsWith('@ar') ? 'ar' : 'en';
             await tester.pumpWidget(
               UncontrolledProviderScope(
                 container: container,
@@ -593,6 +603,10 @@ void main() {
                     theme: AppTheme.light(),
                     darkTheme: AppTheme.dark(),
                     themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+                    locale: Locale(screen.key.endsWith('@ar') ? 'ar' : 'en'),
+                    supportedLocales: const [Locale('en'), Locale('ar')],
+                    localizationsDelegates:
+                        GlobalMaterialLocalizations.delegates,
                     home: screen.value(),
                   ),
                 ),

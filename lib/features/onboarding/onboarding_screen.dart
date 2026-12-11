@@ -7,6 +7,7 @@ import '../../core/assets.dart';
 import '../../core/design/brand_loader.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
+import '../../core/l10n/language.dart';
 import '../../core/providers.dart';
 
 /// A short tour of the main features, once, after the first sign-in on this
@@ -131,11 +132,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   late final _pager = PageController(initialPage: widget.initialPage);
   late int _page = widget.initialPage;
 
-  /// Parents only: Arabic when the phone is in Arabic, switchable at the top.
-  late bool _ar = widget.parent &&
-      (widget.arabic ??
-          WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
-              'ar');
+  /// Parents only: the parent side's language (the phone's until chosen),
+  /// switchable at the top; the choice carries on into the app.
+  bool get _ar =>
+      widget.parent && (widget.arabic ?? ref.watch(parentArabicProvider));
 
   /// Swipes run the other way in Arabic; the depth effects follow.
   double get _dir => _ar ? -1 : 1;
@@ -205,7 +205,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           const Spacer(),
                           if (widget.parent)
                             TextButton.icon(
-                              onPressed: () => setState(() => _ar = !_ar),
+                              onPressed: () => setParentArabic(ref, !_ar),
                               icon:
                                   const Icon(Icons.translate_rounded, size: 18),
                               label: Text(_ar ? 'English' : 'عربي'),

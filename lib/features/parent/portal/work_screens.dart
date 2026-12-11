@@ -5,6 +5,7 @@ import '../../../core/design/components.dart';
 import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
+import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'widgets.dart';
@@ -40,7 +41,7 @@ class ParentExamsScreen extends ConsumerWidget {
       onRefresh: () async => ref.invalidate(parentWorkProvider(view)),
       children: [
         BrandHero(
-          title: 'Exams',
+          title: context.tr('Exams', 'الامتحانات'),
           subtitle: child.name,
           portrait: false,
         ),
@@ -85,24 +86,24 @@ class _ExamsBody extends StatelessWidget {
         ResponsiveGrid(
           children: [
             FactTile(
-              label: 'Exams average',
+              label: context.tr('Exams average', 'متوسط الامتحانات'),
               value: average == null ? '-' : '$average',
               unit: average == null ? null : '%',
               progress: average,
             ),
             FactTile(
-              label: 'Best',
+              label: context.tr('Best', 'أعلى درجة'),
               value: best == null ? '-' : fmtNum(best),
               unit: best == null ? null : '%',
             ),
             FactTile(
-              label: 'Latest',
+              label: context.tr('Latest', 'آخر امتحان'),
               value: latest == null ? '-' : fmtNum(latest.percent!),
               unit: latest == null ? null : '%',
               foot: latest == null ? null : MutedText(latest.title),
             ),
             FactTile(
-              label: 'Exams marked',
+              label: context.tr('Exams marked', 'امتحانات اتصححت'),
               value: '${marked.length}',
               unit: '/${exams.length}',
             ),
@@ -111,7 +112,8 @@ class _ExamsBody extends StatelessWidget {
         if (marked.length > 1) ...[
           const SizedBox(height: 16),
           SectionCard(
-            title: 'Exam marks over time',
+            title:
+                context.tr('Exam marks over time', 'درجات الامتحانات بالترتيب'),
             child: TrendBars(
               points: [
                 for (final r in marked)
@@ -122,10 +124,16 @@ class _ExamsBody extends StatelessWidget {
         ],
         const SizedBox(height: 16),
         if (marked.isEmpty)
-          const Glass(
+          Glass(
             child: EmptyState(
-              title: 'No marked exams yet',
-              message: 'Marked exams appear here once they are published.',
+              title: context.tr(
+                'No marked exams yet',
+                'لسه مفيش امتحانات اتصححت',
+              ),
+              message: context.tr(
+                'Marked exams appear here once they are published.',
+                'الامتحانات اللي اتصححت هتظهر هنا أول ما تتنشر.',
+              ),
               icon: Icons.fact_check_outlined,
             ),
           )
@@ -144,9 +152,14 @@ class _ExamsBody extends StatelessWidget {
             tablet: 2,
             children: [
               SectionCard(
-                title: 'Waiting for marks',
+                title: context.tr('Waiting for marks', 'لسه ما اتصححش'),
                 child: waiting.isEmpty
-                    ? const MutedText('Nothing due right now.')
+                    ? MutedText(
+                        context.tr(
+                          'Nothing due right now.',
+                          'مفيش حاجة دلوقتي.',
+                        ),
+                      )
                     : Column(
                         children: [
                           for (final r in waiting)
@@ -160,9 +173,14 @@ class _ExamsBody extends StatelessWidget {
                       ),
               ),
               SectionCard(
-                title: 'Coming exams',
+                title: context.tr('Coming exams', 'الامتحانات الجاية'),
                 child: upcoming.isEmpty
-                    ? const MutedText('Nothing due right now.')
+                    ? MutedText(
+                        context.tr(
+                          'Nothing due right now.',
+                          'مفيش حاجة دلوقتي.',
+                        ),
+                      )
                     : Column(
                         children: [
                           for (final r in upcoming)
@@ -211,7 +229,10 @@ class _ExamCard extends StatelessWidget {
                   [
                     row.guestOf == null
                         ? row.className
-                        : 'Sat with ${row.guestOf}',
+                        : context.tr(
+                            'Sat with ${row.guestOf}',
+                            'امتحن مع ${row.guestOf}',
+                          ),
                     parentDate(row.dueAt),
                   ].where((s) => s.isNotEmpty).join(' · '),
                   maxLines: 2,
@@ -308,7 +329,11 @@ class ParentHomeworkScreen extends ConsumerWidget {
           ..invalidate(parentSummaryProvider(view));
       },
       children: [
-        BrandHero(title: 'Assignments', subtitle: child.name, portrait: false),
+        BrandHero(
+          title: context.tr('Assignments', 'الواجبات'),
+          subtitle: child.name,
+          portrait: false,
+        ),
         if (summary?.missedStreak != null)
           MissedStreakBanner(
             flag: summary!.missedStreak!,
@@ -353,29 +378,36 @@ class _HomeworkBody extends StatelessWidget {
           tablet: 3,
           children: [
             FactTile(
-              label: 'Assignments',
+              label: context.tr('Assignments', 'الواجبات'),
               value: average == null ? '-' : '$average',
               unit: average == null ? null : '%',
               progress: average,
-              foot: const MutedText(
-                'Marks where marked, else how much was done',
+              foot: MutedText(
+                context.tr(
+                  'Marks where marked, else how much was done',
+                  'الدرجة لو اتصحح، ولو لأ قد إيه اتعمل منه',
+                ),
                 maxLines: 3,
               ),
             ),
             FactTile(
-              label: 'Handed in',
+              label: context.tr('Handed in', 'اتسلم'),
               value: '$handed',
               unit: '/${due.length}',
               progress: due.isEmpty ? 0 : 100 * handed / due.length,
             ),
-            FactTile(label: 'Marked', value: '$marked', unit: '/${due.length}'),
+            FactTile(
+              label: context.tr('Marked', 'اتصحح'),
+              value: '$marked',
+              unit: '/${due.length}',
+            ),
           ],
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'All assignments',
+          title: context.tr('All assignments', 'كل الواجبات'),
           child: homework.isEmpty
-              ? const MutedText('Nothing here yet.')
+              ? MutedText(context.tr('Nothing here yet.', 'لسه مفيش حاجة هنا.'))
               : Column(
                   children: [
                     for (final (i, r) in homework.indexed) ...[
@@ -408,7 +440,10 @@ class _HomeworkBody extends StatelessWidget {
                                       [
                                         r.className,
                                         if (r.dueAt != null)
-                                          'Due ${parentDate(r.dueAt, withDay: true)}',
+                                          context.tr(
+                                            'Due ${parentDate(r.dueAt, withDay: true)}',
+                                            'آخر ميعاد يوم ${parentDate(r.dueAt, withDay: true)}',
+                                          ),
                                       ].where((s) => s.isNotEmpty).join(' · '),
                                       maxLines: 2,
                                     ),
@@ -454,10 +489,7 @@ class _Measure extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          MutedText(
-            '${fmtNum(score.grade)} / '
-            '${score.max == null ? '-' : fmtNum(score.max!)}',
-          ),
+          MutedText(markText(score.grade, score.max)),
         ],
       );
     }
@@ -470,13 +502,23 @@ class _Measure extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              c.percent > 0 ? '${fmtNum(c.percent)}% done' : 'Not handed in',
+              c.percent > 0
+                  ? context.tr(
+                      '${fmtNum(c.percent)}% done',
+                      'اتعمل ${fmtNum(c.percent)}%',
+                    )
+                  : context.tr('Not handed in', 'ما اتسلمش'),
               style: text.labelLarge?.copyWith(color: tone.fg),
             ),
             const SizedBox(height: 4),
             ProgressBar(value: (c.percent / 100).toDouble(), color: tone.fg),
             if (c.pagesTotal != null && c.pagesDone != null)
-              MutedText('${c.pagesDone} of ${c.pagesTotal} pages'),
+              MutedText(
+                context.tr(
+                  '${c.pagesDone} of ${c.pagesTotal} pages',
+                  '${c.pagesDone} من ${arPages(c.pagesTotal!)}',
+                ),
+              ),
           ],
         ),
       );

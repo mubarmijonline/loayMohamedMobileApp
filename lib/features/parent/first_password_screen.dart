@@ -5,6 +5,7 @@ import '../../core/design/brand_loader.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
+import '../../core/l10n/language.dart';
 import '../auth/presentation/auth_controller.dart';
 
 /// A parent still on the password the school sent chooses their own before
@@ -55,7 +56,9 @@ class _ParentFirstPasswordScreenState
           labelText: label,
           prefixIcon: const Icon(Icons.lock_outline),
           suffixIcon: IconButton(
-            tooltip: _obscure ? 'Show password' : 'Hide password',
+            tooltip: _obscure
+                ? context.tr('Show password', 'إظهار كلمة السر')
+                : context.tr('Hide password', 'إخفاء كلمة السر'),
             icon: Icon(
               _obscure
                   ? Icons.visibility_outlined
@@ -68,10 +71,17 @@ class _ParentFirstPasswordScreenState
     return Scaffold(
       body: PageScroll(
         children: [
-          const BrandHero(
-            title: 'Choose your password',
-            subtitle: 'Replace the one the school sent you. You will use it '
-                'to sign in from now on.',
+          BrandHero(
+            title: context.tr(
+              'Choose your password',
+              'اختار كلمة السر بتاعتك',
+            ),
+            subtitle: context.tr(
+              'Replace the one the school sent you. You will use it '
+                  'to sign in from now on.',
+              'غيّر كلمة السر اللي اتبعتت لحضرتك، وهتدخل بالجديدة '
+                  'من دلوقتي.',
+            ),
             portrait: false,
           ),
           Glass(
@@ -86,9 +96,14 @@ class _ParentFirstPasswordScreenState
                       controller: _current,
                       obscureText: _obscure,
                       autofillHints: const [AutofillHints.password],
-                      decoration: field('Current password'),
+                      decoration: field(
+                        context.tr('Current password', 'كلمة السر الحالية'),
+                      ),
                       validator: (v) => (v ?? '').isEmpty
-                          ? 'Enter the password the school sent'
+                          ? context.tr(
+                              'Enter the password the school sent',
+                              'اكتب كلمة السر اللي اتبعتت لحضرتك',
+                            )
                           : null,
                     ),
                     const SizedBox(height: 12),
@@ -97,24 +112,38 @@ class _ParentFirstPasswordScreenState
                     controller: _new,
                     obscureText: _obscure,
                     autofillHints: const [AutofillHints.newPassword],
-                    decoration: field('New password'),
+                    decoration: field(
+                      context.tr('New password', 'كلمة السر الجديدة'),
+                    ),
                     validator: (v) => (v ?? '').length < 6
-                        ? 'Use at least 6 characters'
+                        ? context.tr(
+                            'Use at least 6 characters',
+                            'لازم تكون 6 حروف أو أرقام على الأقل',
+                          )
                         : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _again,
                     obscureText: _obscure,
-                    decoration: field('New password again'),
+                    decoration: field(
+                      context.tr(
+                        'New password again',
+                        'اكتب كلمة السر الجديدة تاني',
+                      ),
+                    ),
                     onFieldSubmitted: (_) => _save(),
-                    validator: (v) =>
-                        v != _new.text ? 'The two do not match' : null,
+                    validator: (v) => v != _new.text
+                        ? context.tr(
+                            'The two do not match',
+                            'مش زي كلمة السر اللي فوقها',
+                          )
+                        : null,
                   ),
                   if (state.error != null) ...[
                     const SizedBox(height: 12),
                     Text(
-                      state.error!.message,
+                      context.trMessage(state.error!.message),
                       style: Theme.of(context)
                           .textTheme
                           .bodyMedium
@@ -130,21 +159,24 @@ class _ParentFirstPasswordScreenState
                             height: 22,
                             child: BrandLoader(),
                           )
-                        : const Text('Save and continue'),
+                        : Text(context.tr('Save and continue', 'حفظ ومتابعة')),
                   ),
                   const SizedBox(height: 4),
                   Center(
                     child: TextButton(
                       onPressed: state.loading ? null : auth.logout,
-                      child: const Text('Sign out'),
+                      child: Text(context.tr('Sign out', 'تسجيل الخروج')),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          const MutedText(
-            'Keep it to yourself. The school will never ask you for it.',
+          MutedText(
+            context.tr(
+              'Keep it to yourself. The school will never ask you for it.',
+              'خلّيها مع حضرتك بس. فريق مستر لؤي عمره ما هيطلبها منك.',
+            ),
             maxLines: 2,
           ),
         ],
