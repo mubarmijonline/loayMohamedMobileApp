@@ -104,8 +104,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
     if (ref.read(authControllerProvider).status == AuthStatus.authenticated) {
+      // The root opens the right page: home, or a parent's first-password
+      // screen.
       Navigator.of(context).pushNamedAndRemoveUntil(
-        parent ? '/parent/home' : '/home',
+        parent ? Navigator.defaultRouteName : '/home',
         (_) => false,
       );
     }

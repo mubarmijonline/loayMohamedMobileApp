@@ -45,6 +45,7 @@ class StudentUser extends Equatable {
     this.grade,
     this.linkedStudents = const [],
     this.hasPassword = true,
+    this.mustChangePassword = false,
   });
 
   final String id;
@@ -65,6 +66,10 @@ class StudentUser extends Equatable {
   /// password prompt for an account without one would make deletion
   /// impossible, which is itself a store rejection.
   final bool hasPassword;
+
+  /// Still on the password the school set: the website asks for a new one
+  /// before anything else, and so does the app (parents).
+  final bool mustChangePassword;
 
   bool get isStudent => role.toLowerCase() == 'student';
   bool get isParent => role.toLowerCase() == 'parent';
@@ -118,6 +123,7 @@ class StudentUser extends Equatable {
       // for one is the safe default, and the server answers
       // confirmation_required if it was wrong.
       hasPassword: json['has_password'] != false,
+      mustChangePassword: json['must_change_password'] == true,
       linkedStudents: (json['linked_students'] as List<dynamic>? ?? [])
           .map(
             (e) => LinkedStudent.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -138,6 +144,7 @@ class StudentUser extends Equatable {
         'grade': grade,
         'linked_students': linkedStudents.map((s) => s.toJson()).toList(),
         'has_password': hasPassword,
+        'must_change_password': mustChangePassword,
       };
 
   StudentUser copyWith({
@@ -148,6 +155,7 @@ class StudentUser extends Equatable {
     String? avatarUrl,
     String? grade,
     List<LinkedStudent>? linkedStudents,
+    bool? mustChangePassword,
   }) =>
       StudentUser(
         id: id,
@@ -161,6 +169,7 @@ class StudentUser extends Equatable {
         grade: grade ?? this.grade,
         linkedStudents: linkedStudents ?? this.linkedStudents,
         hasPassword: hasPassword,
+        mustChangePassword: mustChangePassword ?? this.mustChangePassword,
       );
 
   @override
@@ -176,5 +185,6 @@ class StudentUser extends Equatable {
         grade,
         linkedStudents,
         hasPassword,
+        mustChangePassword,
       ];
 }

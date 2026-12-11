@@ -22,6 +22,7 @@ import '../features/library/qr_scan_screen.dart';
 import '../features/library/session_pdfs_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/notifications/push_service.dart';
+import '../features/parent/first_password_screen.dart';
 import '../features/parent/parent_home_screen.dart';
 import '../features/sync/realtime_poll_service.dart';
 import '../features/profile/profile_screen.dart';
@@ -422,8 +423,14 @@ class _RootHome extends ConsumerWidget {
     }
     if (auth.status != AuthStatus.authenticated) return const LoginScreen();
     final user = auth.user;
-    // Parents go to their own home screen.
-    if (user != null && user.isParent) return const ParentHomeScreen();
+    // Parents go to their own home screen, after choosing their own
+    // password if they are still on the school's (the portal refuses
+    // everything until then).
+    if (user != null && user.isParent) {
+      return user.mustChangePassword
+          ? const ParentFirstPasswordScreen()
+          : const ParentHomeScreen();
+    }
     if (user != null && !user.isProfileComplete) {
       return const CompleteProfileScreen();
     }

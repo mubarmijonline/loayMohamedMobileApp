@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 import '../../../core/env/app_env.dart';
@@ -147,11 +149,37 @@ class AuthRepository {
     }
   }
 
+  /// A parent's new password, in place of the one the school set
+  /// (`POST /parent/password`; the portal refuses everything until then).
+  Future<void> setParentPassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final res = await _client.dio.post<dynamic>(
+        '$_v1/parent/password',
+        data: {
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+      );
+      final env = ApiEnvelope.from<Object?>(res.data, (j) => j);
+      if (!env.success) {
+        throw ValidationFailure(env.errorMessage ?? 'Could not change it.');
+      }
+    } on DioException catch (e) {
+      throw ErrorMapper.fromDio(e);
+    }
+  }
+
   /// How sign-in works today (`GET /auth/options`).
   Future<SignInOptions> options() async {
     try {
       final res = await _client.dio.get<dynamic>(
         '$_v1/auth/options',
+        // The server may set parents' sign-in per store (Google Play by
+        // password, the App Store by code).
+        queryParameters: {'platform': Platform.isIOS ? 'ios' : 'android'},
         options: Options(extra: const {'skipAuth': true}),
       );
       final env = ApiEnvelope.from<Map<String, dynamic>>(

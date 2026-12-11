@@ -175,17 +175,48 @@ class AuthController extends StateNotifier<AuthState> {
         rememberMe: rememberMe,
       );
 
-  /// A parent's phone and website password.
+  /// A parent's phone and website password. Kept in memory (never stored)
+  /// until signed in, so the first-password screen need not ask for it again.
   Future<LoginChallenge?> parentLogin({
     required String phone,
     required String password,
-  }) =>
-      _passwordStep(
-        () => _ref
-            .read(authRepositoryProvider)
-            .parentLogin(phone: phone, password: password),
-        rememberMe: true,
-      );
+  }) {
+    lastParentPassword = password;
+    return _passwordStep(
+      () => _ref
+          .read(authRepositoryProvider)
+          .parentLogin(phone: phone, password: password),
+      rememberMe: true,
+    );
+  }
+
+  /// The password a parent just signed in with, for [setParentPassword].
+  String? lastParentPassword;
+
+  /// Replaces the school's first password; the portal opens after it.
+  Future<bool> setParentPassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    state = state.copyWith(loading: true, clearError: true);
+    try {
+      await _ref.read(authRepositoryProvider).setParentPassword(
+            currentPassword: currentPassword,
+            newPassword: newPassword,
+          );
+      lastParentPassword = null;
+      final user = state.user?.copyWith(mustChangePassword: false);
+      if (user != null) {
+        await _ref.read(kvCacheProvider).putJson(_kCachedUser, user.toJson());
+      }
+      state = AuthState(status: AuthStatus.authenticated, user: user);
+      return true;
+    } catch (e, st) {
+      state =
+          state.copyWith(loading: false, error: ErrorMapper.fromObject(e, st));
+      return false;
+    }
+  }
 
   Future<LoginChallenge?> _passwordStep(
     Future<SignInStep> Function() call, {
@@ -361,6 +392,7 @@ class AuthController extends StateNotifier<AuthState> {
   /// device, not just this one. There is no per-device logout. Callers should
   /// warn the user first (see [logoutWarning]).
   Future<void> logout() async {
+    lastParentPassword = null;
     state = state.copyWith(loading: true);
     // 1. Drop the push device while the access token is still valid.
     await _ref.read(pushServiceProvider).unbind();
