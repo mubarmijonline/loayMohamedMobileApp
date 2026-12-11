@@ -38,7 +38,29 @@ import UIKit
   override func applicationDidBecomeActive(_ application: UIApplication) {
     securityBridge?.uncoverFromAppSwitcher()
     super.applicationDidBecomeActive(application)
+    // No screenshots or recordings of the app (ScreenShield in
+    // SecureCanvas.swift). Installed once the window is on screen, never
+    // during launch; on the next turn of the run loop so the first frame is
+    // already up.
+    if window != nil, !screenShield.isActive {
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self, let window = self.window else { return }
+        self.screenShield.install(in: window)
+        guard self.screenShield.isActive else { return }
+        // Full-screen video turns the phone sideways: the shield follows.
+        NotificationCenter.default.addObserver(
+          forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard let self = self, let window = self.window else { return }
+            self.screenShield.layout(in: window)
+          }
+        }
+      }
+    }
   }
+
+  private let screenShield = ScreenShield()
 }
 
 // MARK: - Playback security bridge (channel: app/playback_security)
