@@ -69,6 +69,31 @@ chatting with Omar the chatbot". A plan to approve before any of it is built.
     name, email or phone among students not yet in it (grade filter), tick
     one or more, add. The website's own add route (bulk add), so its checks
     and the class's records are the same as adding on the website.
+13. **Owner alerts as app notifications**: every alert the website sends to
+    the admin WhatsApp number (missed assistant deadlines, password-reset
+    requests, a parent saying stop, line health, a likely ban, AI credit
+    running low) also arrives as a notification on the owner's phone, and
+    tapping it opens the right screen (the assistant board, the request...).
+    The WhatsApp alert stays as it is; this is in addition. Server: one hook
+    in the alerts sender (`whatsapp/alerts.notify`) pushes the same text
+    through the existing push service to the owner's registered devices
+    (`/api/v1/devices/register` gains staff tokens). An alerts list in the
+    app keeps the last ones.
+14. **Review AI-marked papers**: per homework or exam, the marking review
+    table the website uses (each student's AI mark and comments, the marked
+    pages), change a mark or a comment (the page annotation moves with it,
+    as on the website), approve one paper or publish the class's marks.
+    Same privilege as the website ("Grade submissions"); an assistant
+    without it sees the marks but no Approve or Publish. AI marking runs
+    and scheme writing stay on the website.
+15. **Feedback inbox**: what students and parents send through the
+    Feedback form, newest first, filter open/resolved, reply and mark
+    resolved (the reply reaches them as on the website). Server: the
+    website answers this with a form post; a JSON twin for the app.
+16. **Student account actions** on a student's page: suspend or reactivate,
+    set a new password (shown once to pass on), and sign them out of every
+    device. Each asks to confirm first, is written to the audit log as on
+    the website, and needs the same privilege.
 
 ## Left on the website (link out from the app)
 
@@ -88,7 +113,10 @@ screen; the app opens the website page for them.
 - A5 Attendance: session QR, quick marking, absence reports.
 - A6 Omar chat.
 - A7 Announcements, registrations, monitoring pages.
-- A8 Assistant activity with the WhatsApp reminder button (server: the
+- A8 Owner alerts as notifications (server push hook, staff devices).
+- A9 Review AI-marked papers: change marks, approve, publish.
+- A10 Feedback inbox and student account actions.
+- A11 Assistant activity with the WhatsApp reminder button (server: the
   reminder link per assistant in the board's answer, reusing the alert's
   builder; a test that the app's text equals the alert's).
 
@@ -96,6 +124,10 @@ screen; the app opens the website page for them.
 
 - Asked 2026-12-11 (second batch): assistant activity with the WhatsApp
   reminder, and add a student to a class. Both added above (items 11, 12).
+- Approved 2026-12-11 (third batch): owner alerts as notifications, review
+  AI-marked papers, feedback inbox, student account actions (items 13-16).
+  Not taken: WhatsApp chats from the app, the traffic/AI spend card, the
+  audit log.
 
 - Whether the website's admin API routes need a CSRF token or a session
   start time (as the parent portal did) when reached through the bridge.
