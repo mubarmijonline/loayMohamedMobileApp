@@ -6,8 +6,9 @@
 
 Writes store_screenshots/{phone,tablet-7-inch,tablet-10-inch}/NN-name.png:
 each screen framed on the brand navy with a caption above it, portrait
-(phone 1080x1920 at 9:16; tablets 1200x1920 and 1600x2560 at 10:16, the
-tablet layout's own shape), RGB (Play refuses an alpha channel). The previews are the real screens with made-up students, so
+all 9:16, which Play requires (phone and 7-inch 1080x1920, 10-inch
+1440x2560); the caption and screen are centred as one block, so the wider
+tablet layout leaves no empty band. RGB (Play refuses an alpha channel). The previews are the real screens with made-up students, so
 no real person's data is shown. Needs Pillow.
 """
 import sys
@@ -33,7 +34,7 @@ SHOTS = [
 ]
 
 TOP, BOTTOM = (27, 59, 104), (11, 26, 52)
-SIZES = {"phone": (1080, 1920), "tablet-7-inch": (1200, 1920), "tablet-10-inch": (1600, 2560)}
+SIZES = {"phone": (1080, 1920), "tablet-7-inch": (1080, 1920), "tablet-10-inch": (1440, 2560)}
 
 
 def wash(w, h):
@@ -67,23 +68,32 @@ def wrap(draw, text, font, width):
 def frame(screen, size, caption, sub):
     w, h = size
     k = w / 1080
-    canvas = wash(w, h)
-    d = ImageDraw.Draw(canvas)
+    tablet = screen.width > screen.height * 0.6
     title = ImageFont.truetype(str(FONT), round(66 * k))
     small = ImageFont.truetype(str(SUBFONT), round(34 * k))
-    y = round(110 * k)
-    for line in wrap(d, caption, title, w - 160 * k):
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    t_lines = wrap(probe, caption, title, w - 160 * k)
+    s_lines = wrap(probe, sub, small, w - 180 * k)
+    text_h = len(t_lines) * round(80 * k) + round(6 * k) + len(s_lines) * round(46 * k)
+    gap = round(54 * k)
+    room_w = w - round((90 if tablet else 150) * k)
+    room_h = h - round(110 * k) - text_h - gap - round(70 * k)
+    scale = min(room_w / screen.width, room_h / screen.height)
+    shot = screen.resize((round(screen.width * scale), round(screen.height * scale)), Image.LANCZOS)
+    # The caption and the screen as one block, centred (no empty band).
+    block = text_h + gap + shot.height
+    y = max(round(110 * k), (h - block) // 2)
+
+    canvas = wash(w, h)
+    d = ImageDraw.Draw(canvas)
+    for line in t_lines:
         d.text(((w - d.textlength(line, font=title)) / 2, y), line, font=title, fill=(255, 255, 255))
         y += round(80 * k)
     y += round(6 * k)
-    for line in wrap(d, sub, small, w - 180 * k):
+    for line in s_lines:
         d.text(((w - d.textlength(line, font=small)) / 2, y), line, font=small, fill=(190, 210, 235))
         y += round(46 * k)
-    top = y + round(54 * k)
-    room_h = h - top - round(70 * k)
-    room_w = w - round(150 * k)
-    scale = min(room_w / screen.width, room_h / screen.height)
-    shot = screen.resize((round(screen.width * scale), round(screen.height * scale)), Image.LANCZOS)
+    top = y + gap
     radius = round(46 * k)
     shot = rounded(shot.convert("RGB"), radius)
     x = (w - shot.width) // 2
