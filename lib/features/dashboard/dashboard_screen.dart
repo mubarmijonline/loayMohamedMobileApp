@@ -170,9 +170,10 @@ class _CourseCard extends ConsumerWidget {
     final subject = (course.subject ?? '').toLowerCase().startsWith('math')
         ? 'Maths'
         : (course.subject ?? '');
-    final title = [course.level ?? '', subject]
-        .where((s) => s.trim().isNotEmpty)
-        .join(' ');
+    // The level is its own mark below, not part of the title: course names
+    // often carry it already ("AS NC"), which read as "AS AS NC".
+    final level = (course.level ?? '').trim();
+    final title = subject.trim();
     final months = sitting?.monthsLeft() ?? 0;
     final line = [
       if (boardFullName(board) != null) boardFullName(board)!,
@@ -196,12 +197,25 @@ class _CourseCard extends ConsumerWidget {
                 ),
                 const SizedBox(height: 2),
                 MutedText(line.isEmpty ? course.name : line, maxLines: 2),
-                if (months > 0) ...[
+                if (level.isNotEmpty || months > 0) ...[
                   const SizedBox(height: 8),
-                  ToneChip(
-                    label: '$months ${months == 1 ? 'month' : 'months'} to go',
-                    tone: t.info,
-                    outlined: false,
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (level.isNotEmpty)
+                        ToneChip(
+                          label: level.length <= 3 ? '$level Level' : level,
+                          tone: t.neutral,
+                        ),
+                      if (months > 0)
+                        ToneChip(
+                          label:
+                              '$months ${months == 1 ? 'month' : 'months'} to go',
+                          tone: t.info,
+                          outlined: false,
+                        ),
+                    ],
                   ),
                 ],
               ],

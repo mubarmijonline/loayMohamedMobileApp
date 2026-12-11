@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -27,8 +29,10 @@ class _QrScanScreenState extends State<QrScanScreen> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    // As mobile_scanner's own example: the page goes first, then the camera
+    // is stopped and released (not awaited: dispose cannot wait).
     super.dispose();
+    unawaited(_controller.dispose());
   }
 
   Future<void> _onDetect(BarcodeCapture capture) async {
@@ -128,6 +132,15 @@ class _QrScanScreenState extends State<QrScanScreen> {
                     style: text.bodyMedium?.copyWith(
                       color: _notice == null ? Colors.white70 : t.warning.line,
                     ),
+                  ),
+                  const SizedBox(height: 6),
+                  // For a camera that will not focus on the teacher's screen.
+                  TextButton(
+                    key: const Key('scan-type-code'),
+                    onPressed: () =>
+                        Navigator.of(context).pushReplacementNamed('/attend'),
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
+                    child: const Text('Attendance? Type the code instead'),
                   ),
                 ],
               ),

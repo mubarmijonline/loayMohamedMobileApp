@@ -44,6 +44,13 @@ final splashElapsedProvider = StateProvider<bool>((ref) => false);
 
 class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
     with WidgetsBindingObserver {
+  /// One for the app's whole life: made in build, as it was, every rebuild
+  /// replaced it and lost its locked/unlocked state. Secured from the start
+  /// so Android's FLAG_SECURE is on throughout (no screenshots/recording).
+  final _secure = SecureApplicationController(
+    SecureApplicationState(secured: true, authenticated: true),
+  );
+
   /// A website link waiting for the app to be ready (signed in, past the
   /// splash), as the app route to open; see [appRouteFor].
   String? _pendingLink;
@@ -74,7 +81,17 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _secure.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Belt and braces for the cover: whatever path brought the app back,
+    // it is visible again.
+    if (state == AppLifecycleState.resumed && _secure.locked) {
+      _secure.unlock();
+    }
   }
 
   @override
@@ -192,11 +209,15 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
       builder: (context, child) => SecureApplication(
         nativeRemoveDelay: 0,
         autoUnlockNative: true,
-        secureApplicationController: SecureApplicationController(
-          // Start in secured mode so Android FLAG_SECURE is on for the entire
-          // app lifetime (blocks screenshots & screen recording).
-          SecureApplicationState(secured: true, authenticated: true),
-        ),
+        secureApplicationController: _secure,
+        // The black cover goes up when the app leaves the screen (so the
+        // app switcher shows no lesson) and must come down when it returns.
+        // Without this it never did: opening a marked paper in the phone's
+        // viewer and coming back left a black screen nothing could leave.
+        onNeedUnlock: (controller) async {
+          controller?.authSuccess(unlock: true);
+          return null;
+        },
         child: SecureGate(
           blurr: 60,
           opacity: 1.0,

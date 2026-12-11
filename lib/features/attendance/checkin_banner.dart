@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
-import 'attend_screen.dart';
 import 'checkin.dart';
 
 /// "Check in to <lesson>" while a lesson in one of the student's courses is
@@ -39,12 +38,10 @@ class _CheckinBannerState extends ConsumerState<CheckinBanner> {
     super.dispose();
   }
 
+  /// Straight to the camera: the QR is on the teacher's screen right now.
+  /// The scanner offers typing the code instead.
   Future<void> _open(OpenCheckin lesson) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AttendScreen(sessionId: lesson.sessionId),
-      ),
-    );
+    await Navigator.of(context).pushNamed('/scan');
     if (mounted) ref.invalidate(openCheckinsProvider);
   }
 
@@ -123,10 +120,16 @@ class _BannerButton extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      if (lesson.className.isNotEmpty)
+                      if (lesson.className.isNotEmpty || !done)
                         Text(
-                          lesson.className,
-                          maxLines: 1,
+                          done
+                              ? lesson.className
+                              : [
+                                  if (lesson.className.isNotEmpty)
+                                    lesson.className,
+                                  "Scan the QR on your teacher's screen",
+                                ].join(' · '),
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: text.bodySmall?.copyWith(
                             color: done ? t.success.fg : t.onHeroMuted,

@@ -11,13 +11,18 @@ import 'repository.dart';
 import 'widgets.dart';
 import 'work_detail_screen.dart';
 import 'work_screens.dart';
+import '../parent_home_screen.dart';
 
 /// One child, as the website's parent Home: the facts, exams so far with
 /// the teacher's note, what is coming up, reports, the latest material and
 /// the child's assistant. A child in several courses can look at one.
 class ParentChildScreen extends ConsumerStatefulWidget {
-  const ParentChildScreen({super.key, required this.child});
+  const ParentChildScreen({super.key, required this.child, this.home = false});
   final ParentChild child;
+
+  /// The parent's home (one child linked): the home bar (profile, sign out)
+  /// in place of Back.
+  final bool home;
 
   @override
   ConsumerState<ParentChildScreen> createState() => _ParentChildScreenState();
@@ -47,15 +52,14 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
             )
             .courseLine;
 
+    final notices = IconButton(
+      tooltip: 'Notifications',
+      icon: const Icon(Icons.notifications_none_rounded),
+      onPressed: () => _showNotices(context),
+    );
     return ParentPage(
-      actions: [
-        IconButton(
-          tooltip: 'Notifications',
-          icon: const Icon(Icons.notifications_none_rounded),
-          onPressed: () => _showNotices(context),
-        ),
-        const SizedBox(width: 4),
-      ],
+      appBar: widget.home ? ParentHomeBar(extra: [notices]) : null,
+      actions: [notices, const SizedBox(width: 4)],
       onRefresh: () async {
         ref.invalidate(parentSummaryProvider(view));
         await ref

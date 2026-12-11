@@ -43,20 +43,25 @@ class ParentPage extends StatelessWidget {
     required this.children,
     this.onRefresh,
     this.actions,
+    this.appBar,
   });
 
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
   final List<Widget>? actions;
 
+  /// In place of the back-button bar, when the page is the parent's home.
+  final PreferredSizeWidget? appBar;
+
   @override
   Widget build(BuildContext context) => Scaffold(
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          leading: const AppBackButton(onDark: false),
-          leadingWidth: 64,
-          actions: actions,
-        ),
+        appBar: appBar ??
+            AppBar(
+              leading: const AppBackButton(onDark: false),
+              leadingWidth: 64,
+              actions: actions,
+            ),
         body: PageScroll(onRefresh: onRefresh, children: children),
       );
 }

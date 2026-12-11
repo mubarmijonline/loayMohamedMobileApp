@@ -291,7 +291,17 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       // A new controller starts at 1x; the student's speed carries over
       // (milestone 75: a reload keeps speed and place).
       if (_speed != 1) await next.setPlaybackSpeed(_speed);
+      // The student may have left while it opened: this player is nobody's,
+      // so it must not start (its sound would carry on behind the app).
+      if (!mounted) {
+        await next.dispose();
+        return;
+      }
       if (play) await next.play();
+      if (!mounted) {
+        await next.dispose();
+        return;
+      }
       old?.removeListener(_onTick);
       await old?.pause();
       next.addListener(_onTick);
@@ -305,10 +315,12 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       });
       _switching = false;
       // After the frame, so the controls have moved to the new player.
-      WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (old != null && old != _controller) old.dispose();
+      });
     } on Object catch (e) {
       AppLogger.I.e('Native player failed to switch source: $e');
-      await next.dispose();
+      if (next != _controller) await next.dispose();
       if (!mounted) return;
       if (link != null) {
         await _fallBack('e_refresh');
@@ -494,8 +506,15 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     _watermarkTimer?.cancel();
     _r2Watch?.cancel();
     _guardSub?.cancel();
-    _controller?.removeListener(_onTick);
-    _controller?.dispose();
+    // Stop the sound first, then let go of the player once this frame has
+    // dropped its picture, so nothing still draws a released video.
+    final c = _controller;
+    _controller = null;
+    if (c != null) {
+      c.removeListener(_onTick);
+      c.pause().catchError((Object _) {});
+      WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
+    }
     super.dispose();
   }
 

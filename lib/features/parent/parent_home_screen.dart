@@ -47,9 +47,14 @@ class ParentHomeScreen extends ConsumerWidget {
         ];
     final missing = mine?.missing ?? const <String>[];
 
+    // One child: their page is the home; there is nothing to choose.
+    if (mine != null && missing.isEmpty && children.length == 1) {
+      return ParentChildScreen(child: children.single, home: true);
+    }
+
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: const _GlassBar(),
+      appBar: const ParentHomeBar(),
       body: PageScroll(
         onRefresh: () async => ref.invalidate(parentMeProvider),
         children: [
@@ -105,8 +110,11 @@ class ParentHomeScreen extends ConsumerWidget {
 }
 
 /// The top bar, on glass like the student app's: content scrolls under it.
-class _GlassBar extends ConsumerWidget implements PreferredSizeWidget {
-  const _GlassBar();
+/// [extra] actions come first (the child page as home adds notifications).
+class ParentHomeBar extends ConsumerWidget implements PreferredSizeWidget {
+  const ParentHomeBar({super.key, this.extra = const []});
+
+  final List<Widget> extra;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -142,6 +150,7 @@ class _GlassBar extends ConsumerWidget implements PreferredSizeWidget {
         ],
       ),
       actions: [
+        ...extra,
         IconButton(
           tooltip: 'Your profile',
           icon: const Icon(Icons.person_outline_rounded),
