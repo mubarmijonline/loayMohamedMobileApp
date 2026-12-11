@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-  <background android:drawable="@color/ic_launcher_background"/>
+  <background android:drawable="@drawable/ic_launcher_background"/>
   <foreground>
       <inset
           android:drawable="@drawable/ic_launcher_foreground"
           android:inset="16%" />
   </foreground>
-  <!-- Android 13+ "Themed icons": the launcher tints this one-colour mark
-       to the wallpaper and light/dark mode. -->
   <monochrome>
       <inset
           android:drawable="@drawable/ic_launcher_monochrome"
