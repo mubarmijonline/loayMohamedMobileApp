@@ -93,75 +93,105 @@ Future<Country?> showCountryPicker(BuildContext context, {Country? selected}) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (ctx) {
-      final controller = TextEditingController();
-      return StatefulBuilder(
-        builder: (ctx, setState) {
-          final query = controller.text.trim().toLowerCase();
-          final items = kCountries.where((c) {
-            if (query.isEmpty) return true;
-            return c.name.toLowerCase().contains(query) ||
-                c.code.contains(query) ||
-                c.isoCode.toLowerCase() == query;
-          }).toList();
-          return SafeArea(
-            top: false,
-            child: SizedBox(
-              height: MediaQuery.of(ctx).size.height * 0.7,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: TextField(
-                      controller: controller,
-                      decoration: const InputDecoration(
-                        hintText: 'Search country or code',
-                        prefixIcon: Icon(Icons.search_rounded),
-                      ),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: items.length,
-                      itemBuilder: (_, i) {
-                        final c = items[i];
-                        final isSelected = selected?.code == c.code;
-                        return ListTile(
-                          // Letters, as on the field itself: iOS 26 draws
-                          // flag emoji as empty boxes in this app's fonts.
-                          leading: SizedBox(
-                            width: 32,
-                            child: Text(
-                              c.isoCode,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                          title: Text(c.name),
-                          trailing: Text(
-                            c.code,
-                            style: TextStyle(
-                              fontWeight: isSelected
-                                  ? FontWeight.w800
-                                  : FontWeight.w600,
-                            ),
-                          ),
-                          selected: isSelected,
-                          onTap: () => Navigator.of(ctx).pop(c),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+    builder: (_) => _CountrySheet(selected: selected),
+  );
+}
+
+/// The picker's sheet. It keeps its own search box: the box was made in the
+/// sheet's builder, which runs again when the keyboard closes, so pressing
+/// Done emptied the search (owner, 2026-12-12).
+class _CountrySheet extends StatefulWidget {
+  const _CountrySheet({this.selected});
+
+  final Country? selected;
+
+  @override
+  State<_CountrySheet> createState() => _CountrySheetState();
+}
+
+class _CountrySheetState extends State<_CountrySheet> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<Country> get _items {
+    final query = _search.text.trim().toLowerCase();
+    return kCountries.where((c) {
+      if (query.isEmpty) return true;
+      return c.name.toLowerCase().contains(query) ||
+          c.code.contains(query) ||
+          c.isoCode.toLowerCase() == query;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items;
+    final selected = widget.selected;
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.7,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                controller: _search,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  hintText: 'Search country or code',
+                  prefixIcon: Icon(Icons.search_rounded),
+                ),
+                onChanged: (_) => setState(() {}),
+                // One country left: Done picks it.
+                onSubmitted: (_) {
+                  final left = _items;
+                  if (left.length == 1) Navigator.of(context).pop(left.first);
+                },
               ),
             ),
-          );
-        },
-      );
-    },
-  );
+            Expanded(
+              child: ListView.builder(
+                itemCount: items.length,
+                itemBuilder: (_, i) {
+                  final c = items[i];
+                  final isSelected = selected?.code == c.code;
+                  return ListTile(
+                    // Letters, as on the field itself: iOS 26 draws flag
+                    // emoji as empty boxes in this app's fonts.
+                    leading: SizedBox(
+                      width: 32,
+                      child: Text(
+                        c.isoCode,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    title: Text(c.name),
+                    trailing: Text(
+                      c.code,
+                      style: TextStyle(
+                        fontWeight:
+                            isSelected ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                    selected: isSelected,
+                    onTap: () => Navigator.of(context).pop(c),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -218,6 +218,19 @@ class LogoPainter extends CustomPainter {
 
 double _ease(double t) => Curves.easeInOutCubic.transform(t.clamp(0.0, 1.0));
 
+/// The mark as a pull to refresh draws it, [p] 0 (nothing) to 1 (pulled far
+/// enough: the whole face). The plus, then the minus, then the smile, so the
+/// face builds under the finger; it hands over to [loaderFrame] at 0.55,
+/// where the smile is also whole.
+LogoFrame pullFrame(double p) {
+  double span(double a, double b) => ((p - a) / (b - a)).clamp(0.0, 1.0);
+  return LogoFrame(
+    plusScale: Curves.easeOutBack.transform(span(0, 0.35)),
+    minusScaleX: Curves.easeOutBack.transform(span(0.3, 0.6)),
+    smileTo: _ease(span(0.55, 1)),
+  );
+}
+
 /// One frame of the waiting loop, [t] running 0..1 each cycle.
 LogoFrame loaderFrame(double t) {
   // Smile: drawn left to right in the first 55%, wiped left to right after.
@@ -244,9 +257,14 @@ class BrandLoader extends StatefulWidget {
     this.color,
     this.colors,
     this.semanticLabel,
+    this.from = 0,
   });
 
   final double size;
+
+  /// Where in the loop to start (0.55: the whole face, as a finished pull
+  /// leaves it).
+  final double from;
 
   /// One colour for the whole mark (on video, photos or buttons); the
   /// logo's own colours when null.
@@ -266,6 +284,7 @@ class _BrandLoaderState extends State<BrandLoader>
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1500),
+    value: widget.from,
   )..repeat();
 
   @override

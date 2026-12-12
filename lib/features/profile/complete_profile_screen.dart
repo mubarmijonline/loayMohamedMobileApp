@@ -15,6 +15,7 @@ import '../auth/presentation/auth_controller.dart';
 import '../../app/app_shell.dart';
 import '../providers.dart' as student_providers;
 import '../../core/design/brand_loader.dart';
+import '../onboarding/onboarding_screen.dart';
 
 class CompleteProfileScreen extends ConsumerStatefulWidget {
   const CompleteProfileScreen({super.key});
@@ -131,7 +132,9 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const AppShell()),
+        MaterialPageRoute<void>(
+          builder: (_) => const TourThen(parent: false, child: AppShell()),
+        ),
         (route) => false,
       );
     } catch (e) {

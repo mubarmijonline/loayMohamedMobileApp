@@ -78,49 +78,130 @@ class BrandRefresh extends StatefulWidget {
   State<BrandRefresh> createState() => _BrandRefreshState();
 }
 
+/// Pull to refresh with the Loay mark (owner, 2026-12-12): as the page is
+/// pulled the mark is drawn part by part (plus, minus, smile); pulled far
+/// enough it is whole, and on letting go it moves while the page reloads.
+/// A short pull let go early simply goes away.
 class _BrandRefreshState extends State<BrandRefresh> {
   RefreshIndicatorStatus? _status;
+
+  /// How far the pull has got, 0..1 (1: far enough to reload). Kept apart
+  /// from the page so following the finger repaints only the mark.
+  final _pull = ValueNotifier<double>(0);
+  double? _dragged;
+
+  @override
+  void dispose() {
+    _pull.dispose();
+    super.dispose();
+  }
+
+  // The refresh indicator reports drag, armed, snap, refresh, then done or
+  // canceled, and never the idle state after them; done and canceled both
+  // mean the mark goes.
+  bool get _shown => switch (_status) {
+        RefreshIndicatorStatus.drag ||
+        RefreshIndicatorStatus.armed ||
+        RefreshIndicatorStatus.snap ||
+        RefreshIndicatorStatus.refresh =>
+          true,
+        _ => false,
+      };
+
+  bool get _loading =>
+      _status == RefreshIndicatorStatus.snap ||
+      _status == RefreshIndicatorStatus.refresh;
+
+  /// Measures the pull as the refresh indicator does: the overscroll past
+  /// the top, against a sixth of the page's height for a full pull.
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n is ScrollStartNotification) {
+      _dragged =
+          n.dragDetails != null && n.metrics.extentBefore == 0 ? 0 : null;
+    } else if (_dragged != null) {
+      if (n is ScrollUpdateNotification) {
+        _dragged = _dragged! - (n.scrollDelta ?? 0);
+      } else if (n is OverscrollNotification) {
+        _dragged = _dragged! - n.overscroll;
+      } else if (n is ScrollEndNotification) {
+        _dragged = null;
+      }
+      if (_dragged != null) {
+        final full = n.metrics.viewportDimension / 6;
+        _pull.value = (_dragged! / full).clamp(0.0, 1.0);
+      }
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final shown = _status != null && _status != RefreshIndicatorStatus.done;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final shown = _shown;
     return Stack(
       children: [
         RefreshIndicator.noSpinner(
           onRefresh: widget.onRefresh,
           onStatusChange: (s) {
-            if (mounted && s != _status) setState(() => _status = s);
+            if (!mounted || s == _status) return;
+            setState(() => _status = s);
+            if (s == RefreshIndicatorStatus.canceled ||
+                s == RefreshIndicatorStatus.done) {
+              _pull.value = 0;
+            }
           },
-          child: widget.child,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: widget.child,
+          ),
         ),
         Positioned(
-          top: widget.top + 14,
+          top: widget.top + 10,
           left: 0,
           right: 0,
           child: IgnorePointer(
             child: Center(
-              child: AnimatedScale(
-                scale: shown ? 1 : 0.4,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutBack,
-                child: AnimatedOpacity(
-                  opacity: shown ? 1 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Container(
-                    width: 46,
-                    height: 46,
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: t.shadow2,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _pull,
+                builder: (context, p, _) {
+                  // Comes down with the finger, then rests while loading.
+                  final drop = _loading ? 18.0 : 18 * p;
+                  return Transform.translate(
+                    offset: Offset(0, drop),
+                    child: AnimatedOpacity(
+                      opacity: shown ? 1 : 0,
+                      duration: const Duration(milliseconds: 160),
+                      child: AnimatedScale(
+                        scale: shown ? 1 : 0.6,
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOut,
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: dark ? t.surface2 : t.surface,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: t.border),
+                            boxShadow: t.shadow2,
+                          ),
+                          child: !shown
+                              ? const SizedBox.shrink()
+                              : _loading
+                                  ? const BrandLoader(from: 0.55)
+                                  : CustomPaint(
+                                      painter: LogoPainter(
+                                        pullFrame(p),
+                                        LogoColors.of(context),
+                                      ),
+                                    ),
+                        ),
+                      ),
                     ),
-                    child: shown
-                        ? const BrandLoader(colors: LogoColors.light)
-                        : const SizedBox.shrink(),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),

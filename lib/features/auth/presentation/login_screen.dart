@@ -133,214 +133,240 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: Stack(
           children: [
             SafeArea(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Center(
+              // At least the screen's height, so the page sits in the
+              // middle when it is shorter (it sat at the top on an iPhone,
+              // the room left under it); it still scrolls when taller.
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // One card: the logo and Mr. Loay's name above the
-                        // welcome (they were two blocks).
-                        BrandHero(
-                          leading: const AuthHeroBrand(),
-                          title: 'Welcome back',
-                          subtitle: parent
-                              ? 'Parent portal'
-                              : 'Sign in to continue learning',
-                        ),
-                        const SizedBox(height: 12),
-                        Glass(
-                          solid: true,
-                          // Tight enough that sign-in fits an iPhone 13 Pro.
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                          child: Form(
-                            key: _form,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _RoleToggle(
-                                  role: _role,
-                                  onChanged: (r) {
-                                    // Fresh settings for the parent's form
-                                    // (the app may have opened offline).
-                                    if (r == _RoleTab.parent) {
-                                      ref.invalidate(signInOptionsProvider);
-                                    }
-                                    setState(() => _role = r);
-                                  },
-                                ),
-                                const SizedBox(height: 12),
-                                if (!parent) ...[
-                                  _ModeToggle(
-                                    mode: _mode,
-                                    onChanged: (m) => setState(() => _mode = m),
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                if (parent || _mode == _LoginMode.phone)
-                                  CountryPhoneField(
-                                    country: _country,
-                                    controller: _phone,
-                                    onCountryChanged: (c) =>
-                                        setState(() => _country = c),
-                                    label: 'Mobile number',
-                                    textInputAction: TextInputAction.next,
-                                  )
-                                else
-                                  TextFormField(
-                                    controller: _email,
-                                    keyboardType: TextInputType.emailAddress,
-                                    textInputAction: TextInputAction.next,
-                                    autofillHints: const [AutofillHints.email],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Email',
-                                      prefixIcon: Icon(Icons.email_outlined),
+                    constraints: BoxConstraints(minHeight: box.maxHeight - 24),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // One card: the logo and Mr. Loay's name above the
+                            // welcome (they were two blocks).
+                            BrandHero(
+                              leading: const AuthHeroBrand(),
+                              title: 'Welcome back',
+                              subtitle: parent
+                                  ? 'Parent portal'
+                                  : 'Sign in to continue learning',
+                            ),
+                            const SizedBox(height: 12),
+                            Glass(
+                              solid: true,
+                              // Tight enough that sign-in fits an iPhone 13 Pro.
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                              child: Form(
+                                key: _form,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _RoleToggle(
+                                      role: _role,
+                                      onChanged: (r) {
+                                        // Fresh settings for the parent's form
+                                        // (the app may have opened offline).
+                                        if (r == _RoleTab.parent) {
+                                          ref.invalidate(signInOptionsProvider);
+                                        }
+                                        setState(() => _role = r);
+                                      },
                                     ),
-                                    validator: (v) {
-                                      final s = v?.trim() ?? '';
-                                      if (s.isEmpty) return 'Email is required';
-                                      if (!RegExp(r'^[\w.+-]+@[\w-]+\.[\w.-]+$')
-                                          .hasMatch(s)) {
-                                        return 'Enter a valid email';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                if (needsPassword) ...[
-                                  const SizedBox(height: 12),
-                                  TextFormField(
-                                    controller: _password,
-                                    obscureText: _obscure,
-                                    textInputAction: TextInputAction.done,
-                                    autofillHints: const [
-                                      AutofillHints.password,
-                                    ],
-                                    onFieldSubmitted: (_) => _submit(),
-                                    decoration: InputDecoration(
-                                      labelText: 'Password',
-                                      prefixIcon:
-                                          const Icon(Icons.lock_outline),
-                                      suffixIcon: IconButton(
-                                        tooltip: _obscure
-                                            ? 'Show password'
-                                            : 'Hide password',
-                                        icon: Icon(
-                                          _obscure
-                                              ? Icons.visibility_outlined
-                                              : Icons.visibility_off_outlined,
-                                        ),
-                                        onPressed: () => setState(
-                                          () => _obscure = !_obscure,
-                                        ),
+                                    const SizedBox(height: 12),
+                                    if (!parent) ...[
+                                      _ModeToggle(
+                                        mode: _mode,
+                                        onChanged: (m) =>
+                                            setState(() => _mode = m),
                                       ),
-                                    ),
-                                    validator: (v) => (v ?? '').length < 6
-                                        ? 'Enter your password'
-                                        : null,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: () =>
-                                        setState(() => _remember = !_remember),
-                                    child: SizedBox(
-                                      height: 44,
-                                      child: Row(
-                                        children: [
-                                          Checkbox(
-                                            value: _remember,
-                                            onChanged: (v) => setState(
-                                              () => _remember = v ?? true,
+                                      const SizedBox(height: 12),
+                                    ],
+                                    if (parent || _mode == _LoginMode.phone)
+                                      CountryPhoneField(
+                                        country: _country,
+                                        controller: _phone,
+                                        onCountryChanged: (c) =>
+                                            setState(() => _country = c),
+                                        label: 'Mobile number',
+                                        textInputAction: TextInputAction.next,
+                                      )
+                                    else
+                                      TextFormField(
+                                        controller: _email,
+                                        keyboardType:
+                                            TextInputType.emailAddress,
+                                        textInputAction: TextInputAction.next,
+                                        autofillHints: const [
+                                          AutofillHints.email,
+                                        ],
+                                        decoration: const InputDecoration(
+                                          labelText: 'Email',
+                                          prefixIcon:
+                                              Icon(Icons.email_outlined),
+                                        ),
+                                        validator: (v) {
+                                          final s = v?.trim() ?? '';
+                                          if (s.isEmpty) {
+                                            return 'Email is required';
+                                          }
+                                          if (!RegExp(
+                                            r'^[\w.+-]+@[\w-]+\.[\w.-]+$',
+                                          ).hasMatch(s)) {
+                                            return 'Enter a valid email';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    if (needsPassword) ...[
+                                      const SizedBox(height: 12),
+                                      TextFormField(
+                                        controller: _password,
+                                        obscureText: _obscure,
+                                        textInputAction: TextInputAction.done,
+                                        autofillHints: const [
+                                          AutofillHints.password,
+                                        ],
+                                        onFieldSubmitted: (_) => _submit(),
+                                        decoration: InputDecoration(
+                                          labelText: 'Password',
+                                          prefixIcon:
+                                              const Icon(Icons.lock_outline),
+                                          suffixIcon: IconButton(
+                                            tooltip: _obscure
+                                                ? 'Show password'
+                                                : 'Hide password',
+                                            icon: Icon(
+                                              _obscure
+                                                  ? Icons.visibility_outlined
+                                                  : Icons
+                                                      .visibility_off_outlined,
+                                            ),
+                                            onPressed: () => setState(
+                                              () => _obscure = !_obscure,
                                             ),
                                           ),
-                                          const Text('Remember me'),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ] else ...[
-                                  const SizedBox(height: 12),
-                                  _Note(
-                                    icon: Icons.info_outline_rounded,
-                                    text: 'We will send a verification code to '
-                                        'this number if it is linked to a '
-                                        'student.',
-                                    tone: t.info,
-                                  ),
-                                ],
-                                const SizedBox(height: 12),
-                                FilledButton.icon(
-                                  onPressed: state.loading ? null : _submit,
-                                  icon: Icon(
-                                    !needsPassword
-                                        ? Icons.sms_outlined
-                                        : Icons.login_rounded,
-                                  ),
-                                  label: state.loading
-                                      ? const SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: BrandLoader(),
-                                        )
-                                      : Text(
-                                          !needsPassword
-                                              ? 'Send Verification Code'
-                                              : 'Sign in',
                                         ),
-                                ),
-                                if (state.error != null) ...[
-                                  const SizedBox(height: 10),
-                                  _Note(
-                                    icon: Icons.error_outline_rounded,
-                                    text: state.error!.message,
-                                    tone: t.danger,
-                                  ),
-                                ],
-                                if (!parent) ...[
-                                  const SizedBox(height: 2),
-                                  Wrap(
-                                    alignment: WrapAlignment.center,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        "Don't have an account?",
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(color: t.textSecondary),
+                                        validator: (v) => (v ?? '').length < 6
+                                            ? 'Enter your password'
+                                            : null,
                                       ),
-                                      TextButton(
-                                        onPressed: () => Navigator.of(context)
-                                            .pushNamed('/register'),
-                                        child: const Text('Create one'),
+                                      const SizedBox(height: 4),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () => setState(
+                                          () => _remember = !_remember,
+                                        ),
+                                        child: SizedBox(
+                                          height: 44,
+                                          child: Row(
+                                            children: [
+                                              Checkbox(
+                                                value: _remember,
+                                                onChanged: (v) => setState(
+                                                  () => _remember = v ?? true,
+                                                ),
+                                              ),
+                                              const Text('Remember me'),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ] else ...[
+                                      const SizedBox(height: 12),
+                                      _Note(
+                                        icon: Icons.info_outline_rounded,
+                                        text:
+                                            'We will send a verification code to '
+                                            'this number if it is linked to a '
+                                            'student.',
+                                        tone: t.info,
                                       ),
                                     ],
-                                  ),
-                                ],
-                                // Both stores require the privacy policy to be
-                                // reachable before sign-in, for students and parents.
-                                Center(
-                                  child: TextButton(
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: t.textSecondary,
-                                      textStyle: theme.textTheme.bodyMedium,
+                                    const SizedBox(height: 12),
+                                    FilledButton.icon(
+                                      onPressed: state.loading ? null : _submit,
+                                      icon: Icon(
+                                        !needsPassword
+                                            ? Icons.sms_outlined
+                                            : Icons.login_rounded,
+                                      ),
+                                      label: state.loading
+                                          ? const SizedBox(
+                                              width: 22,
+                                              height: 22,
+                                              child: BrandLoader(),
+                                            )
+                                          : Text(
+                                              !needsPassword
+                                                  ? 'Send Verification Code'
+                                                  : 'Sign in',
+                                            ),
                                     ),
-                                    onPressed: () => LegalLinks.open(
-                                      context,
-                                      LegalLinks.privacyPolicy,
+                                    if (state.error != null) ...[
+                                      const SizedBox(height: 10),
+                                      _Note(
+                                        icon: Icons.error_outline_rounded,
+                                        text: state.error!.message,
+                                        tone: t.danger,
+                                      ),
+                                    ],
+                                    if (!parent) ...[
+                                      const SizedBox(height: 2),
+                                      Wrap(
+                                        alignment: WrapAlignment.center,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            "Don't have an account?",
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                              color: t.textSecondary,
+                                            ),
+                                          ),
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(context)
+                                                    .pushNamed('/register'),
+                                            child: const Text('Create one'),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                    // Both stores require the privacy policy to be
+                                    // reachable before sign-in, for students and parents.
+                                    Center(
+                                      child: TextButton(
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: t.textSecondary,
+                                          textStyle: theme.textTheme.bodyMedium,
+                                        ),
+                                        onPressed: () => LegalLinks.open(
+                                          context,
+                                          LegalLinks.privacyPolicy,
+                                        ),
+                                        child: const Text('Privacy policy'),
+                                      ),
                                     ),
-                                    child: const Text('Privacy policy'),
-                                  ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ).animate().fadeIn(duration: 350.ms).slideY(begin: 0.04),
+                          ],
+                        )
+                            .animate()
+                            .fadeIn(duration: 350.ms)
+                            .slideY(begin: 0.04),
+                      ),
+                    ),
                   ),
                 ),
               ),

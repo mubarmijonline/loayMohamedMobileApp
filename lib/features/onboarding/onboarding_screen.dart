@@ -1639,3 +1639,20 @@ class _Pill extends StatelessWidget {
         ),
       );
 }
+
+/// [child] (a home), after the tour the first time. Every way into a home
+/// goes through this: the root, the '/home' route a student's sign-in
+/// opens, and the end of completing a profile. Before, only the root
+/// checked, so a student who signed in saw the tour only on the next launch.
+class TourThen extends ConsumerWidget {
+  const TourThen({super.key, required this.parent, required this.child});
+
+  final bool parent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(onboardingSeenProvider(parent ? 'parent' : 'student'))
+          ? child
+          : OnboardingScreen(parent: parent);
+}

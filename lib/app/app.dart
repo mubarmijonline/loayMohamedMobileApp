@@ -390,12 +390,13 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
         switch (name) {
           case '/parent/home':
             return MaterialPageRoute(
-              builder: (_) => const ParentHomeScreen(),
+              builder: (_) =>
+                  const TourThen(parent: true, child: ParentHomeScreen()),
               settings: settings,
             );
           case '/home':
             return MaterialPageRoute(
-              builder: (_) => const AppShell(),
+              builder: (_) => const TourThen(parent: false, child: AppShell()),
               settings: settings,
             );
           case '/login':
@@ -494,17 +495,11 @@ class _RootHome extends ConsumerWidget {
     if (user != null && user.isParent) {
       if (user.mustChangePassword) return const ParentFirstPasswordScreen();
       // The tour, once per phone, before the first home.
-      if (!ref.watch(onboardingSeenProvider('parent'))) {
-        return const OnboardingScreen(parent: true);
-      }
-      return const ParentHomeScreen();
+      return const TourThen(parent: true, child: ParentHomeScreen());
     }
     if (user != null && !user.isProfileComplete) {
       return const CompleteProfileScreen();
     }
-    if (!ref.watch(onboardingSeenProvider('student'))) {
-      return const OnboardingScreen(parent: false);
-    }
-    return const AppShell();
+    return const TourThen(parent: false, child: AppShell());
   }
 }
