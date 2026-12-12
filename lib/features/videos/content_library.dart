@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../_shared/models.dart';
 import '../providers.dart';
+import '../../core/design/near_screen.dart';
 
 /// The video library, as the website's Videos page on a phone: each topic a
 /// heading with how many are watched, each lesson a row with its thumbnail
@@ -172,9 +174,21 @@ class _Poster extends ConsumerWidget {
   final ContentItem item;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => NearScreen(
+        // Asks for the picture only when the card is close to the screen.
+        builder: (context, near) => near
+            ? Consumer(
+                builder: (context, ref, _) {
+                  final key = (item.id, item.thumbnailVersion);
+                  final picture = ref.watch(contentThumbnailProvider(key));
+                  return _body(context, picture.valueOrNull);
+                },
+              )
+            : _body(context, null),
+      );
+
+  Widget _body(BuildContext context, Uint8List? bytes) {
     final t = context.tokens;
-    final bytes = ref.watch(contentThumbnailProvider(item.id)).valueOrNull;
     final length = item.durationLabel;
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),

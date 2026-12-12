@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +12,7 @@ import '../content_player/content_player_screen.dart';
 import '../providers.dart' show contentThumbnailProvider;
 import 'library_models.dart';
 import 'library_repository.dart';
+import '../../core/design/near_screen.dart';
 
 enum _Filter { all, unwatched, watched }
 
@@ -408,10 +410,21 @@ class _Poster extends ConsumerWidget {
   final LibraryVideo video;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => NearScreen(
+        // Asks for the picture only when the card is close to the screen.
+        builder: (context, near) => near
+            ? Consumer(
+                builder: (context, ref, _) {
+                  final key = (video.item.id, video.item.thumbnailVersion);
+                  final picture = ref.watch(contentThumbnailProvider(key));
+                  return _body(context, picture.valueOrNull);
+                },
+              )
+            : _body(context, null),
+      );
+
+  Widget _body(BuildContext context, Uint8List? bytes) {
     final t = context.tokens;
-    final bytes =
-        ref.watch(contentThumbnailProvider(video.item.id)).valueOrNull;
     final length = video.item.durationLabel;
     final st = video.state;
     return ClipRRect(

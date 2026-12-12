@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../core/error/failures.dart';
 import 'library_models.dart';
 import 'library_repository.dart';
 import '../../core/design/brand_loader.dart';
+import '../../core/design/near_screen.dart';
 
 /// Session PDFs, as the website's page: every handout of the student's
 /// courses, a section per course, a folder per topic, numbered within it,
@@ -330,10 +332,21 @@ class _PdfCover extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
     final url = pdf.thumbnailUrl;
-    final bytes =
-        url == null ? null : ref.watch(pdfCoverProvider(url)).valueOrNull;
+    if (url == null) return _body(context, null);
+    return NearScreen(
+      // Asks for the cover only when the card is close to the screen.
+      builder: (context, near) => near
+          ? Consumer(
+              builder: (context, ref, _) =>
+                  _body(context, ref.watch(pdfCoverProvider(url)).valueOrNull),
+            )
+          : _body(context, null),
+    );
+  }
+
+  Widget _body(BuildContext context, Uint8List? bytes) {
+    final t = context.tokens;
     return Stack(
       fit: StackFit.expand,
       children: [

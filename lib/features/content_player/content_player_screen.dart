@@ -500,8 +500,9 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
   /// The lesson's thumbnail, usually already fetched by the list the student
   /// tapped from, shown while the video loads.
   ImageProvider? _poster() {
-    final bytes =
-        ref.watch(contentThumbnailProvider(widget.contentId)).valueOrNull;
+    final bytes = ref
+        .watch(contentThumbnailProvider((widget.contentId, null)))
+        .valueOrNull;
     return bytes == null ? null : MemoryImage(bytes);
   }
 

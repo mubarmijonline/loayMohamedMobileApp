@@ -194,10 +194,12 @@ final contentSectionsProvider =
   return ContentSection.group(items, classes: classes);
 });
 
-/// Thumbnail bytes for one content item, fetched with the auth header.
-final contentThumbnailProvider =
-    FutureProvider.family<Uint8List?, String>((ref, contentId) {
-  return ref.read(studentRepositoryProvider).contentThumbnail(contentId);
+/// Thumbnail bytes for one lesson: (lesson id, picture version). From the
+/// phone when kept, else fetched with the auth header (four at a time).
+/// Dropped from memory when no card shows it; the phone still has it.
+final contentThumbnailProvider = FutureProvider.autoDispose
+    .family<Uint8List?, (String, String?)>((ref, key) {
+  return ref.read(studentRepositoryProvider).contentThumbnail(key.$1, key.$2);
 });
 
 final enrollmentsProvider = FutureProvider<List<Enrollment>>(

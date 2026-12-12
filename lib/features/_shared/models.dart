@@ -145,6 +145,7 @@ class ContentItem extends Equatable {
     this.description,
     this.duration,
     this.thumbnailUrl,
+    this.thumbnailVersion,
     this.provider,
     this.watched = false,
     this.createdAt,
@@ -179,6 +180,14 @@ class ContentItem extends Equatable {
   /// `Image.network` gets a 401.
   final String? thumbnailUrl;
 
+  /// The picture's version, so the phone keeps it until it changes: the app
+  /// list's `thumbnail_version`, or the `?v=` of the website list's address.
+  /// [noPicture] when the lesson has none to ask for; null when not known
+  /// (a server from before 12 Dec 2026).
+  final String? thumbnailVersion;
+
+  static const noPicture = 'none';
+
   final String? provider; // bunny | cloudflare | drive | null
   final bool watched;
   final DateTime? createdAt;
@@ -207,6 +216,7 @@ class ContentItem extends Equatable {
         description: j['description']?.toString(),
         duration: _toDuration(j['duration'] ?? j['duration_seconds']),
         thumbnailUrl: j['thumbnail_url']?.toString(),
+        thumbnailVersion: _thumbVersion(j),
         provider: j['provider']?.toString(),
         watched: j['watched'] == true,
         createdAt: _toDate(j['created_at']),
@@ -226,6 +236,7 @@ class ContentItem extends Equatable {
         description,
         duration,
         thumbnailUrl,
+        thumbnailVersion,
         provider,
         watched,
         createdAt,
@@ -1744,4 +1755,13 @@ DateTime? _toDate(Object? v) {
   if (v is String) return DateTime.tryParse(v);
   if (v is int) return DateTime.fromMillisecondsSinceEpoch(v);
   return null;
+}
+
+String? _thumbVersion(Map<String, dynamic> j) {
+  if (j.containsKey('thumbnail_version')) {
+    return j['thumbnail_version']?.toString() ?? ContentItem.noPicture;
+  }
+  final url = j['thumbnail_url']?.toString();
+  final v = url == null ? null : Uri.tryParse(url)?.queryParameters['v'];
+  return v == null || v.isEmpty ? null : v;
 }

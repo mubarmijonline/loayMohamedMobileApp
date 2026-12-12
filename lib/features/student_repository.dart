@@ -9,6 +9,7 @@ import '../../core/error/failures.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_envelope.dart';
 import '_shared/models.dart';
+import '../../core/storage/thumb_store.dart';
 
 /// Single repository covering all student endpoints. Kept cohesive because the
 /// student API is one bounded context and most calls share auth/error handling.
@@ -137,11 +138,15 @@ class StudentRepository {
   /// public — an `Image.network` cannot attach the bearer token and gets a
   /// 401. Returns null rather than throwing: a missing poster is a cosmetic
   /// problem, not a reason to fail the list.
-  Future<Uint8List?> contentThumbnail(String contentId) async {
-    try {
+  ///
+  /// Kept on the phone by lesson and picture [version] (see [ThumbStore]),
+  /// so a picture is downloaded once and again only when it is replaced.
+  Future<Uint8List?> contentThumbnail(String contentId, [String? version]) {
+    if (version == ContentItem.noPicture) return Future.value();
+    return ThumbStore.instance.get('c_$contentId', version, () async {
       // The website's route through the bridge: it draws a frame from the
       // Drive video. The app API's route has no Drive branch and only ever
-      // answered a placeholder.
+      // answered a placeholder. A failure throws, so nothing is kept.
       final res = await _client.dio.get<List<int>>(
         '$_v1/web/content/$contentId/thumbnail',
         options: Options(
@@ -156,9 +161,7 @@ class StudentRepository {
       final type = res.headers.value('content-type') ?? '';
       if (type.contains('svg')) return null;
       return Uint8List.fromList(bytes);
-    } on DioException {
-      return null;
-    }
+    });
   }
 
   /// `GET /student/content/<id>/video-link` — a signed R2 link for this
