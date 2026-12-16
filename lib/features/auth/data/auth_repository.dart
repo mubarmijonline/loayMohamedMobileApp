@@ -199,9 +199,9 @@ class AuthRepository {
         res.data,
         (j) => Map<String, dynamic>.from(j as Map),
       );
-      if (!env.success || env.data == null) {
-        throw const UnauthorizedFailure();
-      }
+      // A refused session comes back as a 401, above. Anything else that is
+      // not a profile says nothing about the session.
+      if (!env.success || env.data == null) throw const ServerFailure();
       return StudentUser.fromJson(env.data!);
     } on DioException catch (e) {
       throw ErrorMapper.fromDio(e);

@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:loay_mohamed_elearning/core/error/error_mapper.dart';
+import 'package:loay_mohamed_elearning/core/error/failures.dart';
 import 'package:loay_mohamed_elearning/core/network/auth_interceptor.dart';
 import 'package:loay_mohamed_elearning/core/storage/secure_token_store.dart';
 import 'package:mocktail/mocktail.dart';
@@ -217,6 +221,94 @@ void main() {
       );
     });
 
+    for (final (name, respond) in <(String, ResponseBody Function())>[
+      (
+        'no internet',
+        () => throw const SocketException('Failed host lookup'),
+      ),
+      ('a server error', () => ResponseBody.fromString('Bad gateway', 502)),
+      ('a page that is not ours', () => ResponseBody.fromString('<html>', 200)),
+    ]) {
+      test('$name during a refresh does not sign out', () async {
+        final store = _FakeTokenStore(_bundle(age: const Duration(hours: 5)));
+        var refreshCalls = 0;
+        final logouts = <String?>[];
+        final refreshDio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+        refreshDio.httpClientAdapter = _StubAdapter((_) {
+          refreshCalls++;
+          return respond();
+        });
+        final interceptor = AuthInterceptor(
+          tokenStore: store,
+          refreshClient: refreshDio,
+          refreshPath: '/api/v1/auth/refresh',
+          onForceLogout: ({String? reason, String? message}) async =>
+              logouts.add(reason),
+        );
+
+        // Opening the app hours later: the access token has run out.
+        for (var i = 0; i < 3; i++) {
+          final handler = _RequestHandler();
+          when(() => handler.next(any())).thenReturn(null);
+          final req = RequestOptions(path: '/api/v1/auth/me');
+          await interceptor.onRequest(req, handler);
+          expect(req.headers['Authorization'], 'Bearer access-1');
+          verify(() => handler.next(req)).called(1);
+        }
+        expect(refreshCalls, 1, reason: 'the others do not wait for their own');
+
+        // The server refuses the old token, and the refresh fails again.
+        final spy = _ErrorHandlerSpy();
+        final req = RequestOptions(path: '/api/v1/auth/me');
+        await interceptor.onError(
+          DioException(
+            requestOptions: req,
+            response: Response<dynamic>(
+              requestOptions: req,
+              statusCode: 401,
+              data: {
+                'success': false,
+                'error': {'code': 'token_expired', 'message': 'expired'},
+              },
+            ),
+          ),
+          spy,
+        );
+        expect(
+          ErrorMapper.fromObject(spy.passedOn!),
+          isNot(isA<UnauthorizedFailure>()),
+          reason: 'the app start signs out on an UnauthorizedFailure',
+        );
+        expect(logouts, isEmpty);
+        expect((await store.read())!.refreshToken, 'refresh-1');
+      });
+    }
+
+    test('a refresh token the server refuses does sign out', () async {
+      final logouts = <String?>[];
+      final refreshDio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+      refreshDio.httpClientAdapter = _StubAdapter(
+        (_) => ResponseBody.fromString(
+          '{"success":false,"error":{"code":"refresh_expired","message":"x"}}',
+          401,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        ),
+      );
+      final interceptor = AuthInterceptor(
+        tokenStore: _FakeTokenStore(_bundle(age: const Duration(hours: 5))),
+        refreshClient: refreshDio,
+        refreshPath: '/api/v1/auth/refresh',
+        onForceLogout: ({String? reason, String? message}) async =>
+            logouts.add(reason),
+      );
+      final handler = _RequestHandler();
+      when(() => handler.next(any())).thenReturn(null);
+      await interceptor.onRequest(RequestOptions(path: '/x'), handler);
+      expect(logouts, ['refresh_expired']);
+    });
+
     test('session_revoked is terminal and never refreshes', () async {
       final store = _FakeTokenStore(_bundle());
       var refreshCalls = 0;
@@ -268,12 +360,16 @@ void main() {
 class _ErrorHandlerSpy extends ErrorInterceptorHandler {
   bool resolved = false;
   bool rejected = false;
+  DioException? passedOn;
 
   @override
   void resolve(Response<dynamic> response) => resolved = true;
 
   @override
-  void next(DioException err) => rejected = true;
+  void next(DioException err) {
+    rejected = true;
+    passedOn = err;
+  }
 
   @override
   void reject(DioException error) => rejected = true;

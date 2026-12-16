@@ -55,6 +55,28 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    testWidgets('scrolling down from the top never shows it ($platform)',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final refreshes = await pump(tester);
+      final g = await tester.startGesture(tester.getCenter(find.text('row 5')));
+      for (var i = 0; i < 6; i++) {
+        await g.moveBy(const Offset(0, -25));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(markOpacity(tester), 0, reason: 'after ${(i + 1) * 25} px');
+      }
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+        greaterThan(0),
+        reason: 'the page did scroll',
+      );
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(markOpacity(tester), 0);
+      expect(refreshes(), 0);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('a full pull refreshes and goes away ($platform)',
         (tester) async {
       debugDefaultTargetPlatformOverride = platform;

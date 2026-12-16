@@ -98,9 +98,11 @@ class _BrandRefreshState extends State<BrandRefresh> {
 
   // The refresh indicator reports drag, armed, snap, refresh, then done or
   // canceled, and never the idle state after them; done and canceled both
-  // mean the mark goes.
-  bool get _shown => switch (_status) {
-        RefreshIndicatorStatus.drag ||
+  // mean the mark goes. It reports drag for any scroll that starts at the top
+  // edge, also one going down the page, so a drag counts only once the page
+  // has really been pulled.
+  bool _shownAt(double pull) => switch (_status) {
+        RefreshIndicatorStatus.drag => pull > 0.08,
         RefreshIndicatorStatus.armed ||
         RefreshIndicatorStatus.snap ||
         RefreshIndicatorStatus.refresh =>
@@ -139,7 +141,6 @@ class _BrandRefreshState extends State<BrandRefresh> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final shown = _shown;
     return Stack(
       children: [
         RefreshIndicator.noSpinner(
@@ -166,6 +167,7 @@ class _BrandRefreshState extends State<BrandRefresh> {
               child: ValueListenableBuilder<double>(
                 valueListenable: _pull,
                 builder: (context, p, _) {
+                  final shown = _shownAt(p);
                   // Comes down with the finger, then rests while loading.
                   final drop = _loading ? 18.0 : 18 * p;
                   return Transform.translate(

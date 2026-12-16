@@ -29,7 +29,19 @@ class AuthInterceptor extends QueuedInterceptor {
 
   /// The in-flight refresh, if any. Every caller awaits this same future, so
   /// only one `/auth/refresh` request is ever on the wire at a time.
-  Future<TokenBundle?>? _inFlight;
+  Future<_Refreshed>? _inFlight;
+
+  /// When a refresh last failed without an answer from the server.
+  DateTime? _failedAt;
+
+  /// Requests wait in line behind a refresh, so on a dead connection each one
+  /// would wait out its own. For a few seconds after a failure they go out
+  /// with the token they have instead; a 401 still refreshes.
+  bool get _justFailed {
+    final at = _failedAt;
+    return at != null &&
+        DateTime.now().difference(at).abs() < const Duration(seconds: 10);
+  }
 
   /// Server codes that mean "this session is over" — refreshing cannot help.
   ///
@@ -83,8 +95,9 @@ class AuthInterceptor extends QueuedInterceptor {
     // spending a round trip on a 401 we can already predict.
     if (tokens != null &&
         tokens.shouldRefreshProactively &&
-        !tokens.isRefreshExpired) {
-      tokens = await _refreshOnce(tokens) ?? tokens;
+        !tokens.isRefreshExpired &&
+        !_justFailed) {
+      tokens = (await _refreshOnce(tokens)).tokens ?? tokens;
     }
 
     if (tokens != null) {
@@ -123,10 +136,14 @@ class AuthInterceptor extends QueuedInterceptor {
       return handler.next(err);
     }
 
-    final refreshed = await _refreshOnce(tokens);
+    final (tokens: refreshed, :failure) = await _refreshOnce(tokens);
     if (refreshed == null) {
-      // _refreshOnce already forced logout with the right reason.
-      return handler.next(err);
+      // Over: _doRefresh already signed out with the right reason. Not over:
+      // report why the refresh failed, not this 401, which the screens (and
+      // the app's start) would take for an ended session.
+      return handler.next(
+        failure?.copyWith(requestOptions: err.requestOptions) ?? err,
+      );
     }
 
     try {
@@ -153,10 +170,7 @@ class AuthInterceptor extends QueuedInterceptor {
 
   /// Runs at most one refresh at a time. Concurrent callers await the same
   /// future and all receive the same rotated bundle.
-  ///
-  /// Returns `null` when the session is over; in that case logout has already
-  /// been triggered with the appropriate reason.
-  Future<TokenBundle?> _refreshOnce(TokenBundle current) {
+  Future<_Refreshed> _refreshOnce(TokenBundle current) {
     final existing = _inFlight;
     if (existing != null) return existing;
     final future = _doRefresh(current).whenComplete(() => _inFlight = null);
@@ -164,55 +178,73 @@ class AuthInterceptor extends QueuedInterceptor {
     return future;
   }
 
-  Future<TokenBundle?> _doRefresh(TokenBundle current) async {
+  /// Only the server's own refusal ends the session. No internet, a timeout,
+  /// a server error or an answer that is not ours leaves it alone: those say
+  /// nothing about the refresh token, which is good for 30 days. (Opening the
+  /// app offline used to sign the user out with "Session expired".)
+  Future<_Refreshed> _doRefresh(TokenBundle current) async {
+    _Refreshed failed(DioException e) {
+      _failedAt = DateTime.now();
+      return (tokens: null, failure: e);
+    }
+
+    final Response<dynamic> response;
     try {
-      final response = await refreshClient.post<dynamic>(
+      response = await refreshClient.post<dynamic>(
         refreshPath,
         data: {'refresh_token': current.refreshToken},
         options: Options(extra: const {'skipAuth': true}),
       );
-      final body = response.data;
-      final info = _readError(response);
-
-      // The refresh route can itself report a dead session.
-      if (info.code != null &&
-          (_terminalCodes.contains(info.code) ||
-              _refreshDeadCodes.contains(info.code))) {
-        await onForceLogout(reason: info.code, message: info.message);
-        return null;
-      }
-
-      final map = body is Map ? Map<String, dynamic>.from(body) : null;
-      if (map == null || map['success'] == false) {
-        await onForceLogout(reason: info.code ?? 'invalid_refresh_token');
-        return null;
-      }
-      final data = map['data'] is Map
-          ? Map<String, dynamic>.from(map['data'] as Map)
-          : map;
-
-      // Both tokens rotate. Persist both — keeping the old refresh token
-      // breaks the next refresh.
-      final bundle = TokenBundle.fromAuthPayload(
-        data,
-        fallbackRefresh: current.refreshToken,
-      );
-      if (bundle == null) {
-        await onForceLogout(reason: 'invalid_refresh_token');
-        return null;
-      }
-      await tokenStore.save(bundle);
-      return bundle;
     } on DioException catch (e) {
       final info = _readError(e.response);
-      await onForceLogout(
-        reason: info.code ?? 'refresh_failed',
-        message: info.message,
-      );
-      return null;
-    } catch (_) {
-      await onForceLogout(reason: 'refresh_failed');
-      return null;
+      if (e.response?.statusCode == 401 || _endsSession(info.code)) {
+        await onForceLogout(
+          reason: info.code ?? 'invalid_refresh_token',
+          message: info.message,
+        );
+        return (tokens: null, failure: null);
+      }
+      return failed(e);
     }
+
+    final info = _readError(response);
+    if (_endsSession(info.code)) {
+      await onForceLogout(reason: info.code, message: info.message);
+      return (tokens: null, failure: null);
+    }
+
+    final body = response.data;
+    final map = body is Map ? Map<String, dynamic>.from(body) : null;
+    final data = map?['data'] is Map
+        ? Map<String, dynamic>.from(map!['data'] as Map)
+        : map;
+
+    // Both tokens rotate. Persist both: keeping the old refresh token
+    // breaks the next refresh.
+    final bundle = data == null || map?['success'] == false
+        ? null
+        : TokenBundle.fromAuthPayload(
+            data,
+            fallbackRefresh: current.refreshToken,
+          );
+    if (bundle == null) {
+      return failed(
+        DioException(
+          requestOptions: response.requestOptions,
+          message: 'Unexpected answer to the session refresh.',
+        ),
+      );
+    }
+    await tokenStore.save(bundle);
+    _failedAt = null;
+    return (tokens: bundle, failure: null);
   }
+
+  static bool _endsSession(String? code) =>
+      _terminalCodes.contains(code) || _refreshDeadCodes.contains(code);
 }
+
+/// What came of a refresh: the new [tokens]; or a [failure] that says nothing
+/// about the session (no internet, server trouble); or neither, when the
+/// session is over and the sign-out has already been triggered.
+typedef _Refreshed = ({TokenBundle? tokens, DioException? failure});
