@@ -8,11 +8,16 @@ import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../content_player/qr_clip_player_screen.dart';
+import '../content_player/report_clip.dart';
 import 'classified.dart';
 import '../_shared/samples.dart';
 
 /// Opens a classified question's clip.
-void playClassified(BuildContext context, ClassifiedQuestion q) {
+void playClassified(
+  BuildContext context,
+  ClassifiedQuestion q, {
+  ClipPlace? place,
+}) {
   final code = q.code;
   if (code == null) return;
   Navigator.of(context).push(
@@ -20,6 +25,7 @@ void playClassified(BuildContext context, ClassifiedQuestion q) {
       builder: (_) => QrClipPlayerScreen(
         code: code,
         title: q.source.isNotEmpty ? q.source : 'Question ${q.n}',
+        place: place,
       ),
     ),
   );
@@ -133,6 +139,7 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
                   _Chapter(
                     // A new book opens fresh.
                     key: ValueKey('${current.book}:$i'),
+                    book: current.book,
                     index: i,
                     chapter: ch,
                     open: i == current.chapters.indexWhere((c) => c.videos > 0),
@@ -149,10 +156,12 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
 class _Chapter extends StatelessWidget {
   const _Chapter({
     super.key,
+    required this.book,
     required this.index,
     required this.chapter,
     this.open = false,
   });
+  final String book;
   final int index;
   final ClassifiedChapter chapter;
   final bool open;
@@ -183,8 +192,9 @@ class _Chapter extends StatelessWidget {
           outlined: false,
         ),
         children: [
-          for (final topic in chapter.topics)
-            if (topic.questions.isNotEmpty) _Topic(topic: topic),
+          for (final (i, topic) in chapter.topics.indexed)
+            if (topic.questions.isNotEmpty)
+              _Topic(book: book, chapter: index, index: i, topic: topic),
         ],
       ),
     );
@@ -192,7 +202,17 @@ class _Chapter extends StatelessWidget {
 }
 
 class _Topic extends StatelessWidget {
-  const _Topic({required this.topic});
+  const _Topic({
+    required this.book,
+    required this.chapter,
+    required this.index,
+    required this.topic,
+  });
+
+  /// Its place in the book, sent with a report of one of its videos.
+  final String book;
+  final int chapter;
+  final int index;
   final ClassifiedTopic topic;
 
   @override
@@ -215,7 +235,7 @@ class _Topic extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final q in topic.questions)
+              for (final (i, q) in topic.questions.indexed)
                 Tooltip(
                   message: q.source.isEmpty ? 'Question ${q.n}' : q.source,
                   child: ActionChip(
@@ -227,8 +247,18 @@ class _Topic extends StatelessWidget {
                       color: q.hasVideo ? t.primary : t.textDisabled,
                     ),
                     label: Text('Q${q.n}'),
-                    onPressed:
-                        q.hasVideo ? () => playClassified(context, q) : null,
+                    onPressed: q.hasVideo
+                        ? () => playClassified(
+                              context,
+                              q,
+                              place: ClipPlace(
+                                book: book,
+                                chapter: chapter,
+                                topic: index,
+                                question: i,
+                              ),
+                            )
+                        : null,
                   ),
                 ),
             ],

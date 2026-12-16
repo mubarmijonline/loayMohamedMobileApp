@@ -8,12 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:loay_mohamed_elearning/core/env/app_env.dart';
+import 'package:loay_mohamed_elearning/core/error/failures.dart';
 import 'package:loay_mohamed_elearning/core/providers.dart';
 import 'package:loay_mohamed_elearning/core/security/playback_gate.dart';
 import 'package:loay_mohamed_elearning/core/storage/secure_token_store.dart';
 import 'package:loay_mohamed_elearning/features/_shared/models.dart';
 import 'package:loay_mohamed_elearning/features/content_player/content_player_screen.dart';
 import 'package:loay_mohamed_elearning/features/content_player/qr_clip_player_screen.dart';
+import 'package:loay_mohamed_elearning/features/content_player/report_clip.dart';
 import 'package:loay_mohamed_elearning/features/content_player/secure_native_player.dart';
 import 'package:loay_mohamed_elearning/features/providers.dart';
 import 'package:loay_mohamed_elearning/features/student_repository.dart';
@@ -123,7 +125,11 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester, Widget screen) async {
+  Future<void> open(
+    WidgetTester tester,
+    Widget screen, {
+    SendClipReport? report,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = _portrait;
     addTearDown(tester.view.reset);
@@ -145,6 +151,7 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           tokenStoreProvider.overrideWithValue(_Tokens()),
           studentRepositoryProvider.overrideWithValue(repo),
+          if (report != null) sendClipReportProvider.overrideWithValue(report),
           playbackPermissionProvider.overrideWith(
             (ref) async => const PlaybackPermission.allowed(),
           ),
@@ -203,6 +210,61 @@ void main() {
     await settle(tester);
     expect(tester.getSize(box), const Size(800, 450));
     expect(platform.opened, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
+
+  testWidgets('a question video can be reported, once confirmed',
+      (tester) async {
+    final sent = <(String, ClipPlace?, String, String)>[];
+    var refuse = true;
+    await open(
+      tester,
+      const QrClipPlayerScreen(
+        code: 'c',
+        place: ClipPlace(book: 'ol', chapter: 1, topic: 2, question: 3),
+      ),
+      report: (code, place, reason, note) async {
+        if (refuse) throw const ValidationFailure('Refresh and try again.');
+        sent.add((code, place, reason, note));
+      },
+    );
+    await tester.tap(find.text('Report'));
+    await settle(tester);
+    FilledButton send() => tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Send report'),
+        );
+    expect(send().onPressed, isNull, reason: 'nothing chosen');
+    await tester.tap(find.text('Something else'));
+    await tester.pump();
+    expect(send().onPressed, isNull, reason: 'it needs a note');
+    await tester.enterText(find.byType(TextField), ' no sound ');
+    await tester.pump();
+    await tester.tap(find.text('Send report'));
+    await settle(tester);
+    expect(find.textContaining('"no sound"'), findsOneWidget);
+    expect(sent, isEmpty, reason: 'not before the yes');
+
+    await tester.tap(find.text('Yes, send report'));
+    await settle(tester);
+    expect(find.text('Refresh and try again.'), findsOneWidget);
+
+    refuse = false;
+    await tester.tap(find.text('Send report'));
+    await settle(tester);
+    await tester.tap(find.text('Yes, send report'));
+    await settle(tester);
+    expect(sent.single.$1, 'c');
+    expect(sent.single.$2!.toJson(), {
+      'book': 'ol',
+      'chapter': 1,
+      'topic': 2,
+      'question': 3,
+    });
+    expect(sent.single.$3, 'other');
+    expect(sent.single.$4, 'no sound');
+    expect(find.text('Report sent'), findsOneWidget);
+    expect(platform.opened, 1, reason: 'the video is left alone');
     await tester.pumpWidget(const SizedBox.shrink());
     await settle(tester);
   });

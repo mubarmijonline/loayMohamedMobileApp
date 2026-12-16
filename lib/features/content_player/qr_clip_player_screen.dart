@@ -13,6 +13,7 @@ import '../_shared/models.dart';
 import '../auth/presentation/auth_controller.dart';
 import 'fullscreen_turn.dart';
 import 'player_seek.dart';
+import 'report_clip.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
 import '../../core/design/brand_loader.dart';
@@ -93,13 +94,21 @@ final qrClipProvider = FutureProvider.autoDispose.family<QrClip, String>(
 /// the website's /q page: the question above, the clip below, from R2 with
 /// our server as the fallback, the student's name drifting over it.
 class QrClipPlayerScreen extends ConsumerStatefulWidget {
-  const QrClipPlayerScreen({super.key, required this.code, this.title});
+  const QrClipPlayerScreen({
+    super.key,
+    required this.code,
+    this.title,
+    this.place,
+  });
 
   /// The clip's code, as printed in the book's QR (`/q/<code>`).
   final String code;
 
   /// Shown while the clip's details load.
   final String? title;
+
+  /// Where it is in the classified book, when it was opened from there.
+  final ClipPlace? place;
 
   @override
   ConsumerState<QrClipPlayerScreen> createState() => _QrClipPlayerScreenState();
@@ -114,6 +123,9 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen>
   /// video moves with its place and sound. Without it every turn opened the
   /// clip again from the start.
   final _playerKey = GlobalKey();
+
+  /// "Report sent" stays said after a look at full screen.
+  final _reportKey = GlobalKey();
 
   /// The first link comes with the clip's details; later ones are asked for.
   bool _usedFirstLink = false;
@@ -298,7 +310,18 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen>
                           ),
                         ),
                         AspectRatio(aspectRatio: 16 / 9, child: videoArea(c)),
-                        const SizedBox(height: 24),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 24),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: ReportClipButton(
+                              key: _reportKey,
+                              code: widget.code,
+                              label: c.title,
+                              place: widget.place,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
