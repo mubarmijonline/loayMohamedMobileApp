@@ -149,6 +149,58 @@ class AuthRepository {
     }
   }
 
+  /// A student's forgotten password: the website's request, which Mr Loay's
+  /// team approves by hand. Asking again with the same number or email gives
+  /// back the request already open.
+  Future<PasswordRequest> askPasswordReset(String identifier) => _reset(
+        () => _client.dio.post<dynamic>(
+          '$_v1/auth/password-requests',
+          data: {'identifier': identifier},
+          options: Options(extra: const {'skipAuth': true}),
+        ),
+        PasswordRequest.fromJson,
+      );
+
+  /// Where the request stands now.
+  Future<PasswordRequest> passwordRequest(String token) => _reset(
+        () => _client.dio.get<dynamic>(
+          '$_v1/auth/password-requests/$token',
+          options: Options(extra: const {'skipAuth': true}),
+        ),
+        PasswordRequest.fromJson,
+      );
+
+  /// The new password, once approved: saved, and the student signed in.
+  Future<StudentUser> resetPassword(String token, String password) async {
+    final data = await _reset(
+      () => _client.dio.post<dynamic>(
+        '$_v1/auth/password-requests/$token',
+        data: {'new_password': password},
+        options: Options(extra: const {'skipAuth': true}),
+      ),
+      (j) => j,
+    );
+    return _session(data, parent: false);
+  }
+
+  Future<T> _reset<T>(
+    Future<Response<dynamic>> Function() send,
+    T Function(Map<String, dynamic>) read,
+  ) async {
+    try {
+      final env = ApiEnvelope.from<Map<String, dynamic>>(
+        (await send()).data,
+        (j) => Map<String, dynamic>.from(j as Map),
+      );
+      if (!env.success || env.data == null) {
+        throw ServerFailure(env.errorMessage ?? 'Something went wrong.');
+      }
+      return read(env.data!);
+    } on DioException catch (e) {
+      throw ErrorMapper.fromDio(e);
+    }
+  }
+
   /// A parent's new password, in place of the one the school set
   /// (`POST /parent/password`; the portal refuses everything until then).
   Future<void> setParentPassword({
@@ -576,6 +628,31 @@ class LoginChallenge {
   final int expiresIn;
   final int resendAfter;
   final String channel;
+}
+
+/// A student's request for a new password. [status] is pending, approved,
+/// declined (with a [reason]), used or expired.
+class PasswordRequest {
+  const PasswordRequest({
+    required this.token,
+    required this.code,
+    required this.status,
+    this.reason,
+  });
+
+  factory PasswordRequest.fromJson(Map<String, dynamic> j) => PasswordRequest(
+        token: (j['token'] ?? '').toString(),
+        code: (j['code'] ?? '').toString(),
+        status: (j['status'] ?? '').toString(),
+        reason: j['reason']?.toString(),
+      );
+
+  final String token;
+
+  /// What the student quotes to the team ("R-4K7P").
+  final String code;
+  final String status;
+  final String? reason;
 }
 
 /// How the app's sign-in works today, set on the server (login_codes).

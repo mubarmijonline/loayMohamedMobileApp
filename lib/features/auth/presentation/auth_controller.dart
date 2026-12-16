@@ -300,6 +300,20 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  /// Saves the password an approved reset allows and signs the student in.
+  /// The reason when it did not work, else null.
+  Future<AppFailure?> resetPassword(String token, String password) async {
+    try {
+      final user = await _ref
+          .read(authRepositoryProvider)
+          .resetPassword(token, password);
+      await _signedIn(user, rememberMe: true);
+      return null;
+    } catch (e, st) {
+      return ErrorMapper.fromObject(e, st);
+    }
+  }
+
   Future<ParentOtpRequest?> requestParentOtp({required String phone}) async {
     state = state.copyWith(loading: true, clearError: true);
     try {

@@ -26,6 +26,7 @@ import 'package:loay_mohamed_elearning/core/storage/secure_token_store.dart';
 import 'package:loay_mohamed_elearning/features/assignments/assignment_detail_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/auth_controller.dart';
 import 'package:loay_mohamed_elearning/features/assignments/assignments_screen.dart';
+import 'package:loay_mohamed_elearning/features/auth/presentation/forgot_password_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/login_screen.dart';
 import 'package:loay_mohamed_elearning/features/onboarding/onboarding_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/parent_otp_screen.dart';
@@ -533,6 +534,7 @@ void main() {
     'onboarding-parent-3': () =>
         const OnboardingScreen(parent: true, initialPage: 3),
     'login': () => const LoginScreen(),
+    'forgot-password': () => const ForgotPasswordScreen(),
     'sign-in-code': () => const ParentOtpScreen(
           phone: '+201001234562',
           expiresIn: 300,

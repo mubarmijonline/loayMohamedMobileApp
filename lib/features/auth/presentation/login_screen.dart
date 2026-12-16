@@ -10,6 +10,7 @@ import '../../../core/utils/legal_links.dart';
 import 'auth_chrome.dart';
 import 'auth_controller.dart';
 import '../data/auth_repository.dart';
+import 'forgot_password_screen.dart';
 import 'parent_otp_screen.dart';
 import '../../../core/design/brand_loader.dart';
 
@@ -111,6 +112,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         (_) => false,
       );
     }
+  }
+
+  void _forgot() {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ForgotPasswordScreen(
+          byEmail: _mode == _LoginMode.email,
+          country: _country,
+          typed: _mode == _LoginMode.email ? _email.text : _phone.text,
+        ),
+      ),
+    );
   }
 
   @override
@@ -259,25 +273,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                             : null,
                                       ),
                                       const SizedBox(height: 4),
-                                      InkWell(
-                                        borderRadius: BorderRadius.circular(10),
-                                        onTap: () => setState(
-                                          () => _remember = !_remember,
-                                        ),
-                                        child: SizedBox(
-                                          height: 44,
-                                          child: Row(
-                                            children: [
-                                              Checkbox(
-                                                value: _remember,
-                                                onChanged: (v) => setState(
-                                                  () => _remember = v ?? true,
-                                                ),
+                                      Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          InkWell(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            onTap: () => setState(
+                                              () => _remember = !_remember,
+                                            ),
+                                            child: SizedBox(
+                                              height: 44,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Checkbox(
+                                                    value: _remember,
+                                                    onChanged: (v) => setState(
+                                                      () =>
+                                                          _remember = v ?? true,
+                                                    ),
+                                                  ),
+                                                  const Text('Remember me'),
+                                                ],
                                               ),
-                                              const Text('Remember me'),
-                                            ],
+                                            ),
                                           ),
-                                        ),
+                                          // Parents get theirs from their
+                                          // child's assistant.
+                                          if (!parent)
+                                            TextButton(
+                                              onPressed: _forgot,
+                                              child: const Text(
+                                                'Forgot password?',
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                     ] else ...[
                                       const SizedBox(height: 12),
