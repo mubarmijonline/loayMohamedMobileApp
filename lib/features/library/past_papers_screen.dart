@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/app_back_button.dart';
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
@@ -13,6 +14,7 @@ import '../providers.dart' show contentThumbnailProvider;
 import 'library_models.dart';
 import 'library_repository.dart';
 import '../../core/design/near_screen.dart';
+import '../_shared/samples.dart';
 
 enum _Filter { all, unwatched, watched }
 
@@ -115,11 +117,14 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(pastPaperVideosProvider);
-    final all = (async.valueOrNull ?? const <LibraryVideo>[])
-        .where(
-          (v) => widget.classId == null || v.item.classId == widget.classId,
-        )
-        .toList();
+    final loading = async.isLoading && !async.hasValue;
+    final all = loading
+        ? Samples.papers
+        : (async.valueOrNull ?? const <LibraryVideo>[])
+            .where(
+              (v) => widget.classId == null || v.item.classId == widget.classId,
+            )
+            .toList();
     final shown = all.where(_keep).toList();
     final shelves = shelve<LibraryVideo>(
       shown,
@@ -132,9 +137,7 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
     );
 
     final Widget body;
-    if (async.isLoading && !async.hasValue) {
-      body = const SkeletonBox(height: 260, radius: 16);
-    } else if (async.hasError && !async.hasValue) {
+    if (async.hasError && !async.hasValue) {
       body = Glass(
         child: ErrorStateView(
           message: async.error is AppFailure
@@ -165,7 +168,7 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
       );
     }
 
-    return Column(
+    final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (all.isNotEmpty) ...[
@@ -208,6 +211,7 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
         body,
       ],
     );
+    return Bones(loading: loading, child: page);
   }
 }
 

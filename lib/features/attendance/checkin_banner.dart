@@ -51,17 +51,24 @@ class _CheckinBannerState extends ConsumerState<CheckinBanner> {
     final shown = widget.classId == null
         ? rows
         : rows.where((r) => r.classId == widget.classId).toList();
-    if (shown.isEmpty) return const SizedBox.shrink();
-    return Column(
-      children: [
-        for (final (i, lesson) in shown.indexed) ...[
-          if (i > 0) const SizedBox(height: 10),
-          _BannerButton(
-            lesson: lesson,
-            onTap: lesson.checkedIn ? null : () => _open(lesson),
-          ),
-        ],
-      ],
+    // Opens up between the cards instead of appearing among them.
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: shown.isEmpty
+          ? const SizedBox(width: double.infinity)
+          : Column(
+              children: [
+                for (final (i, lesson) in shown.indexed) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  _BannerButton(
+                    lesson: lesson,
+                    onTap: lesson.checkedIn ? null : () => _open(lesson),
+                  ),
+                ],
+              ],
+            ),
     );
   }
 }

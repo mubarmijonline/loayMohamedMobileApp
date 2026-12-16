@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../_shared/models.dart';
+import '../_shared/samples.dart';
 import '../content_player/content_player_screen.dart';
 import '../providers.dart';
 import '../videos/content_library.dart';
@@ -64,6 +66,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final classifiedCount =
         classified.books.fold<int>(0, (s, b) => s + b.videos);
 
+    // Until all four have answered, the row is drawn with all its tabs.
+    final loading = [
+      ref.watch(contentSectionsProvider),
+      ref.watch(pastPaperVideosProvider),
+      ref.watch(sessionPdfsProvider),
+      ref.watch(classifiedProvider),
+    ].any((a) => a.isLoading && !a.hasValue && !a.hasError);
+
     final parts = <(LibraryPart, String, IconData, int)>[
       (
         LibraryPart.lessons,
@@ -71,14 +81,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         Icons.play_circle_outline_rounded,
         lessons
       ),
-      if (papers > 0)
+      if (loading || papers > 0)
         (
           LibraryPart.pastPapers,
           'Past papers',
           Icons.history_edu_rounded,
           papers
         ),
-      if (classified.hasVideos)
+      if (loading || classified.hasVideos)
         (
           LibraryPart.classified,
           'Classified',
@@ -102,35 +112,39 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           title: 'Library',
           subtitle: 'Every lesson, past paper, classified video and handout '
               'from your courses.',
-          stat: stat,
+          stat: loading ? kStatPending : stat,
         ),
         Row(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final p in parts) ...[
-                      ChoiceChip(
-                        avatar: Icon(
-                          p.$3,
-                          size: 18,
-                          color:
-                              p.$1 == part ? t.selectedText : t.textSecondary,
+              child: Bones(
+                loading: loading,
+                resize: false,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final p in parts) ...[
+                        ChoiceChip(
+                          avatar: Icon(
+                            p.$3,
+                            size: 18,
+                            color:
+                                p.$1 == part ? t.selectedText : t.textSecondary,
+                          ),
+                          label: Text(p.$4 > 0 ? '${p.$2} ${p.$4}' : p.$2),
+                          selected: p.$1 == part,
+                          showCheckmark: false,
+                          onSelected: (_) => setState(() => _part = p.$1),
                         ),
-                        label: Text(p.$4 > 0 ? '${p.$2} ${p.$4}' : p.$2),
-                        selected: p.$1 == part,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _part = p.$1),
-                      ),
-                      const SizedBox(width: 8),
+                        const SizedBox(width: 8),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
-            if (classified.hasVideos)
+            if (loading || classified.hasVideos)
               IconButton.filledTonal(
                 tooltip: 'Scan a QR code',
                 onPressed: () => Navigator.of(context).pushNamed('/scan'),
@@ -157,33 +171,38 @@ class _Lessons extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sections = ref.watch(contentSectionsProvider);
-    return sections.when(
-      loading: () => const SkeletonBox(height: 260, radius: 16),
-      error: (e, _) => Glass(
-        child: ErrorStateView(
-          message: e is AppFailure ? e.message : 'Lessons could not be loaded.',
-          onRetry: () => ref.invalidate(contentSectionsProvider),
-        ),
-      ),
-      data: (all) => Glass(
-        child: ContentLibrary(
-          sections: all,
-          onOpen: (item) => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ContentPlayerScreen(
-                contentId: item.id,
-                subjectId: item.classId ?? '',
-                title: item.title,
+    Widget page(List<ContentSection> all) => Glass(
+          child: ContentLibrary(
+            sections: all,
+            onOpen: (item) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ContentPlayerScreen(
+                  contentId: item.id,
+                  subjectId: item.classId ?? '',
+                  title: item.title,
+                ),
               ),
             ),
+            emptyState: const EmptyState(
+              title: 'No lessons yet',
+              message: 'Videos your teacher publishes for your courses appear '
+                  'here.',
+              icon: Icons.video_library_outlined,
+            ),
           ),
-          emptyState: const EmptyState(
-            title: 'No lessons yet',
-            message: 'Videos your teacher publishes for your courses appear '
-                'here.',
-            icon: Icons.video_library_outlined,
+        );
+    return Bones(
+      loading: sections.isLoading && !sections.hasValue,
+      child: sections.when(
+        loading: () => page(Samples.sections),
+        error: (e, _) => Glass(
+          child: ErrorStateView(
+            message:
+                e is AppFailure ? e.message : 'Lessons could not be loaded.',
+            onRetry: () => ref.invalidate(contentSectionsProvider),
           ),
         ),
+        data: page,
       ),
     );
   }

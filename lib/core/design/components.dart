@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:shimmer/shimmer.dart';
+import 'bones.dart';
 
 import 'app_colors.dart';
 import 'app_palette.dart';
@@ -352,41 +352,11 @@ class ProgressBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: LinearProgressIndicator(
-        value: value.clamp(0, 1).toDouble(),
+        value: isBones(context) ? 0 : value.clamp(0, 1).toDouble(),
         minHeight: 6,
         backgroundColor: context.tokens.surface2,
         valueColor:
             AlwaysStoppedAnimation<Color>(color ?? context.tokens.primary),
-      ),
-    );
-  }
-}
-
-// ───────────────────────────── SkeletonBox ─────────────────────────────
-
-class SkeletonBox extends StatelessWidget {
-  const SkeletonBox({
-    super.key,
-    this.height = 16,
-    this.width = double.infinity,
-    this.radius = 8,
-  });
-  final double height;
-  final double width;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return Shimmer.fromColors(
-      baseColor: context.tokens.surface2,
-      highlightColor: context.tokens.hover,
-      child: Container(
-        height: height,
-        width: width,
-        decoration: BoxDecoration(
-          color: context.tokens.surface2,
-          borderRadius: BorderRadius.circular(radius),
-        ),
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +89,35 @@ void main() {
     await tester.pump();
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a parent never sees the code form first on Android',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          // The server has not answered yet.
+          signInOptionsProvider
+              .overrideWith((ref) => Completer<SignInOptions>().future),
+        ],
+        child: MaterialApp(theme: AppTheme.light(), home: const LoginScreen()),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Parent'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Send Verification Code'), findsNothing);
+      expect(find.textContaining('verification code'), findsNothing);
+      expect(find.text('Password'), findsOneWidget);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

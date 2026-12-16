@@ -20,14 +20,17 @@ import '../features/content_player/content_player_screen.dart';
 import '../features/content_player/qr_clip_player_screen.dart';
 import '../features/library/classified.dart';
 import '../features/library/classified_section.dart';
+import '../features/library/library_repository.dart';
 import '../features/library/past_papers_screen.dart';
 import '../features/library/qr_scan_screen.dart';
 import '../features/library/session_pdfs_screen.dart';
+import '../features/notifications/notifications_controller.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/notifications/push_service.dart';
 import '../features/parent/first_password_screen.dart';
 import '../features/parent/parent_home_screen.dart';
+import '../features/providers.dart';
 import '../features/sync/realtime_poll_service.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/profile/complete_profile_screen.dart';
@@ -35,6 +38,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/subjects/subject_detail_screen.dart';
 import '../features/subjects/join_class_screen.dart';
 import '../features/subjects/subjects_screen.dart';
+import '../features/subjects/web_courses.dart';
 import 'app_shell.dart';
 import 'site_links.dart';
 
@@ -192,6 +196,17 @@ class _LoayMohamedAppState extends ConsumerState<LoayMohamedApp>
       // to the root route to reveal it.
       if (next.status == AuthStatus.authenticated &&
           prev?.status != AuthStatus.authenticated) {
+        // Home's data is asked for while the launch page still shows, so it
+        // is usually there when Home opens.
+        if (next.user?.isStudent ?? false) {
+          ref
+            ..read(studentClassesProvider)
+            ..read(webCoursesProvider)
+            ..read(assignmentsProvider(null))
+            ..read(sessionPdfsProvider)
+            ..read(pastPaperVideosProvider)
+            ..read(notificationsControllerProvider);
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           navKey.currentState?.popUntil((r) => r.isFirst);
           _openPendingLink();

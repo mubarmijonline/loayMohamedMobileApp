@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/app_back_button.dart';
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../_shared/models.dart';
+import '../_shared/samples.dart';
 import '../_shared/status.dart';
 import '../content_player/content_player_screen.dart';
 import '../dashboard/dashboard_screen.dart' show WorkRow;
@@ -65,8 +67,8 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final classes = ref.watch(studentClassesProvider).valueOrNull ?? const [];
-    final course = _course(classes);
+    final classesAsync = ref.watch(studentClassesProvider);
+    final course = _course(classesAsync.valueOrNull ?? const []);
     final name = course?.name ?? ref.watch(subjectNameProvider(_id)) ?? '';
     final work = ref.watch(assignmentsProvider(null));
     final mine = (work.valueOrNull ?? const <Assignment>[])
@@ -97,7 +99,7 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
     final part = tabs.any((t) => t.$1 == _part) ? _part : _Part.videos;
 
     final stat = course == null
-        ? null
+        ? (classesAsync.isLoading ? kStatPending : null)
         : '${course.videoTotal} lessons · ${course.videoWatched} watched';
 
     return Scaffold(
@@ -115,10 +117,15 @@ class _SubjectDetailScreenState extends ConsumerState<SubjectDetailScreen> {
             stat: stat,
           ),
           CheckinBanner(classId: _id),
-          _Tabs(
-            tabs: tabs,
-            selected: part,
-            onSelected: (p) => setState(() => _part = p),
+          Bones(
+            resize: false,
+            loading: (classesAsync.isLoading && !classesAsync.hasValue) ||
+                (work.isLoading && !work.hasValue),
+            child: _Tabs(
+              tabs: tabs,
+              selected: part,
+              onSelected: (p) => setState(() => _part = p),
+            ),
           ),
           switch (part) {
             _Part.videos => _Videos(subjectId: _id, name: name),
@@ -186,19 +193,7 @@ class _Videos extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sections = ref.watch(contentSectionsProvider);
     final enrolled = ref.watch(isEnrolledInProvider(subjectId));
-    return sections.when(
-      loading: () => const SkeletonBox(height: 240, radius: 16),
-      error: (e, _) => Glass(
-        child: ErrorStateView(
-          message: e is AppFailure ? e.message : 'Videos could not be loaded.',
-          onRetry: () => ref.invalidate(contentSectionsProvider),
-        ),
-      ),
-      data: (all) {
-        final mine = all
-            .where((s) => s.classId == subjectId || s.className == name)
-            .toList();
-        return Glass(
+    Widget page(List<ContentSection> mine) => Glass(
           child: ContentLibrary(
             sections: mine,
             showClassHeader: false,
@@ -223,7 +218,23 @@ class _Videos extends ConsumerWidget {
                 : _NotEnrolledNotice(subjectId: subjectId),
           ),
         );
-      },
+    return Bones(
+      loading: sections.isLoading && !sections.hasValue,
+      child: sections.when(
+        loading: () => page(Samples.sections),
+        error: (e, _) => Glass(
+          child: ErrorStateView(
+            message:
+                e is AppFailure ? e.message : 'Videos could not be loaded.',
+            onRetry: () => ref.invalidate(contentSectionsProvider),
+          ),
+        ),
+        data: (all) => page(
+          all
+              .where((s) => s.classId == subjectId || s.className == name)
+              .toList(),
+        ),
+      ),
     );
   }
 }
@@ -241,10 +252,8 @@ class _WorkList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (loading && items.isEmpty) {
-      return const SkeletonBox(height: 200, radius: 16);
-    }
-    if (items.isEmpty) {
+    final waiting = loading && items.isEmpty;
+    if (items.isEmpty && !waiting) {
       return Glass(
         child: EmptyState(
           title: empty,
@@ -253,16 +262,19 @@ class _WorkList extends StatelessWidget {
         ),
       );
     }
-    final sorted = newestFirst(items);
-    return Glass(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Column(
-        children: [
-          for (final (i, a) in sorted.indexed) ...[
-            if (i > 0) Divider(color: context.tokens.border),
-            WorkRow(item: a),
+    final sorted = newestFirst(waiting ? Samples.work(4) : items);
+    return Bones(
+      loading: waiting,
+      child: Glass(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Column(
+          children: [
+            for (final (i, a) in sorted.indexed) ...[
+              if (i > 0) Divider(color: context.tokens.border),
+              WorkRow(item: a),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

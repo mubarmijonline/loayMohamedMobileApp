@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/design/bones.dart';
+import '../../core/design/tokens.dart';
 import '../../core/network/web_api.dart';
 
 /// The student's courses as the website lists them
@@ -132,52 +134,62 @@ class BoardBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = boardMarkAsset(board);
+    final bones = isBones(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         // White in both modes: the marks are printed artwork.
-        color: Colors.white,
+        color: bones ? context.tokens.surface2 : Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A0A1E3C),
-            blurRadius: 2,
-            offset: Offset(0, 1),
-          ),
-          BoxShadow(
-            color: Color(0x1A0A1E3C),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
+        boxShadow: bones
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x1A0A1E3C),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
+                ),
+                BoxShadow(
+                  color: Color(0x1A0A1E3C),
+                  blurRadius: 18,
+                  offset: Offset(0, 6),
+                ),
+              ],
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Image.asset(
-            'assets/images/loay-logo-128.webp',
-            height: height,
-            semanticLabel: 'Loay Motawie',
-          ),
-          if (mark != null) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                '×',
-                style: TextStyle(
-                  color: Color(0xFF8A97A8),
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+      // While loading, one plain shape of the same size.
+      child: Visibility(
+        visible: !bones,
+        maintainSize: true,
+        maintainState: true,
+        maintainAnimation: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/images/loay-logo-128.webp',
+              height: height,
+              semanticLabel: 'Loay Motawie',
+            ),
+            if (mark != null) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '×',
+                  style: TextStyle(
+                    color: Color(0xFF8A97A8),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ),
-            ),
-            Image.asset(
-              mark,
-              height: height,
-              semanticLabel: boardFullName(board),
-            ),
+              Image.asset(
+                mark,
+                height: height,
+                semanticLabel: boardFullName(board),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

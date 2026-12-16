@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design/app_back_button.dart';
+import '../../../core/design/bones.dart';
 import '../../../core/design/components.dart';
 import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
@@ -88,27 +89,31 @@ class AsyncSection<T> extends StatelessWidget {
     required this.value,
     required this.builder,
     required this.onRetry,
-    this.skeleton = 220,
+    required this.sample,
   });
 
+  /// What to draw as loading shapes (`samples.dart`).
+  final T sample;
   final AsyncValue<T> value;
   final Widget Function(T data) builder;
   final VoidCallback onRetry;
-  final double skeleton;
 
   @override
-  Widget build(BuildContext context) => value.when(
-        data: builder,
-        loading: () => SkeletonBox(height: skeleton, radius: 16),
-        error: (e, _) => Glass(
-          child: ErrorStateView(
-            message: e is AppFailure
-                ? e.message
-                : context.tr(
-                    'This could not be loaded.',
-                    'حصلت مشكلة في التحميل.',
-                  ),
-            onRetry: onRetry,
+  Widget build(BuildContext context) => Bones(
+        loading: value.isLoading && !value.hasValue,
+        child: value.when(
+          data: builder,
+          loading: () => builder(sample),
+          error: (e, _) => Glass(
+            child: ErrorStateView(
+              message: e is AppFailure
+                  ? e.message
+                  : context.tr(
+                      'This could not be loaded.',
+                      'حصلت مشكلة في التحميل.',
+                    ),
+              onRetry: onRetry,
+            ),
           ),
         ),
       );
@@ -412,9 +417,11 @@ class TrendBars extends StatelessWidget {
                     Container(
                       height: 96 * (p.percent / 100).clamp(0.05, 1),
                       decoration: BoxDecoration(
-                        color: percentTone(context, p.percent).fg.withValues(
-                              alpha: i == shown.length - 1 ? 1 : 0.6,
-                            ),
+                        color: isBones(context)
+                            ? t.surface2
+                            : percentTone(context, p.percent).fg.withValues(
+                                  alpha: i == shown.length - 1 ? 1 : 0.6,
+                                ),
                         borderRadius: BorderRadius.circular(6),
                       ),
                     ),

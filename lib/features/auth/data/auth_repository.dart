@@ -669,6 +669,11 @@ class SignInOptions {
         parentCode: j['parent_code'] == true,
       );
 
+  /// Until the server answers, or offline: what each store's build uses
+  /// (Android: parents by password; iPhone: by code, as App Review knows it).
+  /// Shown from the first frame, so the form does not change under the parent.
+  static final ofThisPhone = SignInOptions(parentPassword: !Platform.isIOS);
+
   /// Parents sign in with phone and password (else phone and a code).
   final bool parentPassword;
   final bool studentCode;

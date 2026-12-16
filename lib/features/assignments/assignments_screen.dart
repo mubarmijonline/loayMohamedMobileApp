@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../_shared/models.dart';
+import '../_shared/samples.dart';
 import '../_shared/status.dart';
 import '../providers.dart';
 
@@ -30,9 +32,12 @@ class _AssignmentsScreenState extends ConsumerState<AssignmentsScreen> {
   @override
   Widget build(BuildContext context) {
     final all = ref.watch(assignmentsProvider(null));
-    final items = (all.valueOrNull ?? const <Assignment>[])
-        .where((a) => isExam(a) == _exams)
-        .toList();
+    final loading = all.isLoading && !all.hasValue;
+    final items = loading
+        ? Samples.tasks(exams: _exams)
+        : (all.valueOrNull ?? const <Assignment>[])
+            .where((a) => isExam(a) == _exams)
+            .toList();
     final open = items.where((a) => !a.isSubmitted).toList();
     final overdue = open.where((a) => a.isOverdue).length;
     final done = items.length - open.length;
@@ -53,7 +58,7 @@ class _AssignmentsScreenState extends ConsumerState<AssignmentsScreen> {
           subtitle: _exams
               ? 'Exams and assessments from your courses.'
               : 'Homework from your courses.',
-          stat: all.hasValue ? stat : null,
+          stat: all.hasValue ? stat : (loading ? kStatPending : null),
         ),
         SegmentedButton<bool>(
           showSelectedIcon: false,
@@ -64,9 +69,7 @@ class _AssignmentsScreenState extends ConsumerState<AssignmentsScreen> {
           selected: {_exams},
           onSelectionChanged: (s) => setState(() => _exams = s.first),
         ),
-        if (all.isLoading && !all.hasValue)
-          const SkeletonBox(height: 260, radius: 16)
-        else if (all.hasError && !all.hasValue)
+        if (all.hasError && !all.hasValue)
           Glass(
             child: ErrorStateView(
               message: all.error is AppFailure
@@ -84,8 +87,9 @@ class _AssignmentsScreenState extends ConsumerState<AssignmentsScreen> {
             ),
           )
         else ...[
-          if (_exams) _Results(items: items),
-          for (final g in _groups(items)) _GroupCard(group: g),
+          if (_exams) Bones(loading: loading, child: _Results(items: items)),
+          for (final g in _groups(items))
+            Bones(loading: loading, child: _GroupCard(group: g)),
         ],
       ],
     );
@@ -375,9 +379,11 @@ class _Results extends StatelessWidget {
                           Container(
                             height: 70 * (p / 100).clamp(0.06, 1),
                             decoration: BoxDecoration(
-                              color: i == pcts.length - 1
-                                  ? t.success.fg
-                                  : t.success.fg.withValues(alpha: 0.55),
+                              color: isBones(context)
+                                  ? t.surface2
+                                  : i == pcts.length - 1
+                                      ? t.success.fg
+                                      : t.success.fg.withValues(alpha: 0.55),
                               borderRadius: BorderRadius.circular(6),
                             ),
                           ),

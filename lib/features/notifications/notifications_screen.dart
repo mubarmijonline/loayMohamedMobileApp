@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/l10n/language.dart';
 import '../_shared/models.dart';
+import '../_shared/samples.dart';
 import 'notifications_controller.dart';
 
 /// "3 unread", with the Arabic count words (1, 2, 3 to 10, 11 and over).
@@ -58,6 +60,8 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(notificationsControllerProvider);
     final ctrl = ref.read(notificationsControllerProvider.notifier);
+    final loading = state.loading && state.items.isEmpty;
+    final items = loading ? Samples.notifications(5) : state.items;
     final unread = state.items.where((n) => !n.read).length;
 
     final body = PageScroll(
@@ -70,7 +74,7 @@ class NotificationsScreen extends ConsumerWidget {
             'كل جديد من الكورسات والمدرسين.',
           ),
           stat: state.items.isEmpty
-              ? null
+              ? (loading ? kStatPending : null)
               : unread == 0
                   ? context.tr('All read', 'كله مقروء')
                   : _unreadLabel(context, unread),
@@ -86,17 +90,7 @@ class NotificationsScreen extends ConsumerWidget {
               ),
             ),
           ),
-        if (state.loading && state.items.isEmpty)
-          const Column(
-            children: [
-              SkeletonBox(height: 76, radius: 16),
-              SizedBox(height: 12),
-              SkeletonBox(height: 76, radius: 16),
-              SizedBox(height: 12),
-              SkeletonBox(height: 76, radius: 16),
-            ],
-          )
-        else if (state.items.isEmpty)
+        if (items.isEmpty)
           Glass(
             child: EmptyState(
               title: context.tr('No notifications', 'لسه مفيش إشعارات'),
@@ -108,25 +102,28 @@ class NotificationsScreen extends ConsumerWidget {
             ),
           )
         else
-          Glass(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (final (i, n) in state.items.indexed) ...[
-                  if (i > 0) Divider(height: 1, color: context.tokens.border),
-                  _NotificationCell(
-                    item: n,
-                    icon: _icon(n.category),
-                    tone: _tone(context, n.category),
-                    onTap: () {
-                      ctrl.markRead(n.id);
-                      if (n.deepLink != null && n.deepLink!.startsWith('/')) {
-                        Navigator.of(context).pushNamed(n.deepLink!);
-                      }
-                    },
-                  ),
+          Bones(
+            loading: loading,
+            child: Glass(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (final (i, n) in items.indexed) ...[
+                    if (i > 0) Divider(height: 1, color: context.tokens.border),
+                    _NotificationCell(
+                      item: n,
+                      icon: _icon(n.category),
+                      tone: _tone(context, n.category),
+                      onTap: () {
+                        ctrl.markRead(n.id);
+                        if (n.deepLink != null && n.deepLink!.startsWith('/')) {
+                          Navigator.of(context).pushNamed(n.deepLink!);
+                        }
+                      },
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
       ],

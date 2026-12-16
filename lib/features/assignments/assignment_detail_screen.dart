@@ -10,12 +10,14 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/design/app_back_button.dart';
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../_shared/models.dart';
+import '../_shared/samples.dart';
 import '../_shared/status.dart';
 import '../providers.dart';
 import '../student_repository.dart';
@@ -219,7 +221,16 @@ class _AssignmentDetailScreenState
   @override
   Widget build(BuildContext context) {
     final assignmentAsync = ref.watch(assignmentProvider(widget.id));
-    final extras = ref.watch(assignmentExtrasProvider(widget.id)).valueOrNull;
+    final extrasAsync = ref.watch(assignmentExtrasProvider(widget.id));
+    final extras = extrasAsync.valueOrNull;
+    // Both answers together, so nothing is slipped in between the cards.
+    final loading = (assignmentAsync.isLoading && !assignmentAsync.hasValue) ||
+        (extrasAsync.isLoading && !extrasAsync.hasValue);
+    // The list the student came from already knows most of it.
+    final known = (ref.read(assignmentsProvider(null)).valueOrNull ??
+            const <Assignment>[])
+        .where((a) => a.id == widget.id)
+        .firstOrNull;
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -228,13 +239,7 @@ class _AssignmentDetailScreenState
         leadingWidth: 64,
       ),
       body: assignmentAsync.when(
-        loading: () => const PageScroll(
-          children: [
-            SkeletonBox(height: 150, radius: 28),
-            SkeletonBox(height: 120, radius: 16),
-            SkeletonBox(height: 200, radius: 16),
-          ],
-        ),
+        loading: () => _buildBody(known ?? Samples.assignment, null, true),
         error: (e, _) => PageScroll(
           children: [
             Glass(
@@ -245,13 +250,16 @@ class _AssignmentDetailScreenState
             ),
           ],
         ),
-        data: (a) =>
-            _buildBody(extras == null ? a : a.withExtras(extras), extras),
+        data: (a) => _buildBody(
+          extras == null ? a : a.withExtras(extras),
+          extras,
+          loading,
+        ),
       ),
     );
   }
 
-  Widget _buildBody(Assignment a, AssignmentExtras? x) {
+  Widget _buildBody(Assignment a, AssignmentExtras? x, bool loading) {
     final t = context.tokens;
     final exam = isExam(a);
     final hasSubmission = a.isSubmitted;
@@ -267,6 +275,187 @@ class _AssignmentDetailScreenState
     final showForm =
         !graded && !uploadClosed && (!hasSubmission || _handInAgain);
 
+    final cards = <Widget>[
+      // ── Where it stands ─────────────────────────────────────────────
+      Glass(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ToneChip(
+                  label: exam ? 'Exam' : 'Homework',
+                  icon: exam
+                      ? Icons.fact_check_outlined
+                      : Icons.assignment_outlined,
+                  tone: t.neutral,
+                ),
+                ToneChip(label: status.label, tone: status.tone),
+                if (a.isLate) ToneChip(label: 'Late', tone: t.warning),
+                if (guest != null)
+                  ToneChip(
+                    label: 'Guest exam',
+                    icon: Icons.groups_outlined,
+                    tone: t.info,
+                  ),
+                if (a.maxScore != null)
+                  ToneChip(
+                    label: 'Out of ${_num(a.maxScore!)}',
+                    icon: Icons.star_outline_rounded,
+                    tone: t.neutral,
+                  ),
+              ],
+            ),
+            if (a.description?.trim().isNotEmpty == true) ...[
+              const SizedBox(height: 16),
+              SelectableText(
+                a.description!,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ],
+            if (a.attachmentUrl?.isNotEmpty == true) ...[
+              const SizedBox(height: 16),
+              _FileButton(
+                icon: Icons.attachment_rounded,
+                label: a.attachmentFilename?.isNotEmpty == true
+                    ? a.attachmentFilename!
+                    : 'Attachment',
+                load: (repo) => repo.assignmentAttachment(a.id),
+                failure: 'Could not open the attachment.',
+              ),
+            ],
+          ],
+        ),
+      ),
+
+      // ── Mark ─────────────────────────────────────────────────────────
+      // Not released: no number, ever. The website says whether marking is
+      // running now or done and being checked.
+      if (!released && hasSubmission && progress == 'working')
+        const _Notice(
+          icon: Icons.autorenew_rounded,
+          title: 'Being marked',
+          message: 'Your paper is being marked now. This page updates when '
+              'it is done.',
+        )
+      else if (!released && hasSubmission && progress == 'awaiting_release')
+        const _Notice(
+          icon: Icons.task_alt_rounded,
+          title: 'Marked',
+          message: 'Your paper has been marked. Your copy appears here once '
+              'your teacher has finished checking it.',
+          positive: true,
+        )
+      else if (a.awaitingRelease)
+        const _Notice(
+          icon: Icons.hourglass_top_rounded,
+          title: 'Being marked',
+          message: 'Your teacher has marked this but has not published the '
+              'result yet.',
+        )
+      else if (a.isGraded)
+        _ScoreCard(
+          score: a.visibleGrade,
+          maxScore: marking?.totalMax ?? a.maxScore,
+          gradeLetter: a.gradeLetter,
+          feedback: a.submission?.feedback,
+        ),
+
+      if (released && marking != null && !a.awaitingRelease)
+        ..._breakdown(marking),
+
+      if (released && annotated && !a.awaitingRelease)
+        SectionCard(
+          title: 'Marked paper',
+          child: _FileButton(
+            icon: Icons.picture_as_pdf_rounded,
+            label: 'Open your marked paper',
+            load: (repo) => repo.gradedPdf(a.id),
+            failure: 'The marked paper is not ready yet.',
+          ),
+        ),
+
+      // ── Pages done (homework nobody marks) ───────────────────────────
+      if (a.completion != null && marking == null)
+        _CompletionCard(completion: a.completion!),
+
+      // ── Mark my paper ────────────────────────────────────────────────
+      if (x?.selfMark?.allowed == true)
+        SelfMarkCard(
+          assignmentId: a.id,
+          state: x!.selfMark!,
+          onMarked: _refreshAll,
+        ),
+
+      // ── Comments ─────────────────────────────────────────────────────
+      if (x != null && x.comments.isNotEmpty)
+        CommentsCard(
+          assignmentId: a.id,
+          comments: x.comments,
+          onChange: (_) => ref.invalidate(assignmentExtrasProvider(widget.id)),
+        ),
+
+      // ── Handed in ────────────────────────────────────────────────────
+      if (hasSubmission)
+        _HandedInCard(
+          parts: handedIn,
+          fallbackName: a.submission?.fileName,
+          submittedAt: a.submission?.submittedAt,
+          canRemove: !released && !graded && !_submitting && !_removing,
+          onRemove: _removeHandedIn,
+          onHandInAgain: graded || uploadClosed || _handInAgain
+              ? null
+              : () => setState(() => _handInAgain = true),
+        ),
+
+      if (uploadClosed)
+        _Notice(
+          icon: Icons.lock_outline_rounded,
+          title: 'Uploading is closed',
+          message: 'You sat this exam with ${guest!.className}.',
+        )
+      else if (showForm)
+        SectionCard(
+          title: hasSubmission ? 'Hand in again' : 'Hand in',
+          trailing: hasSubmission
+              ? TextButton(
+                  onPressed: _submitting
+                      ? null
+                      : () => setState(() {
+                            _handInAgain = false;
+                            _files.clear();
+                          }),
+                  child: const Text('Cancel'),
+                )
+              : null,
+          child: _SubmissionForm(
+            controller: _text,
+            files: _files,
+            totalBytes: _totalBytes,
+            maxTotalMb: _maxTotalMb,
+            replacing: hasSubmission,
+            adding: _add,
+            onMode: (v) => setState(() => _add = v),
+            onPick: _pickFiles,
+            onRemoveFile: (f) => setState(() => _files.remove(f)),
+            onSubmit: _submitting ? null : () => _submit(a),
+            submitting: _submitting,
+            progress: _progress,
+          ),
+        )
+      else if (!hasSubmission)
+        const SectionCard(
+          title: 'Submission',
+          child: EmptyState(
+            title: 'Submissions closed',
+            message: 'You can no longer submit this item.',
+            icon: Icons.lock_outline_rounded,
+          ),
+        ),
+    ];
+
     return PageScroll(
       onRefresh: () async {
         _refreshAll();
@@ -275,194 +464,27 @@ class _AssignmentDetailScreenState
             .catchError((_) => a);
       },
       children: [
-        BrandHero(
-          title: a.title.isNotEmpty ? a.title : (exam ? 'Exam' : 'Homework'),
-          subtitle: guest != null
-              ? 'Sat with ${guest.className}'
-              : (a.subjectName?.isNotEmpty == true ? a.subjectName : null),
-          stat: dueLine(a),
-          portrait: false,
-        ),
-
-        // ── Where it stands ─────────────────────────────────────────────
-        Glass(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ToneChip(
-                    label: exam ? 'Exam' : 'Homework',
-                    icon: exam
-                        ? Icons.fact_check_outlined
-                        : Icons.assignment_outlined,
-                    tone: t.neutral,
-                  ),
-                  ToneChip(label: status.label, tone: status.tone),
-                  if (a.isLate) ToneChip(label: 'Late', tone: t.warning),
-                  if (guest != null)
-                    ToneChip(
-                      label: 'Guest exam',
-                      icon: Icons.groups_outlined,
-                      tone: t.info,
-                    ),
-                  if (a.maxScore != null)
-                    ToneChip(
-                      label: 'Out of ${_num(a.maxScore!)}',
-                      icon: Icons.star_outline_rounded,
-                      tone: t.neutral,
-                    ),
-                ],
+        // The hero is never a shape: it shows what the list already knew, or
+        // waits empty.
+        a.id == Samples.id
+            ? const BrandHero(
+                title: ' ',
+                subtitle: ' ',
+                stat: kStatPending,
+                portrait: false,
+              )
+            : BrandHero(
+                title:
+                    a.title.isNotEmpty ? a.title : (exam ? 'Exam' : 'Homework'),
+                subtitle: guest != null
+                    ? 'Sat with ${guest.className}'
+                    : (a.subjectName?.isNotEmpty == true
+                        ? a.subjectName
+                        : null),
+                stat: dueLine(a),
+                portrait: false,
               ),
-              if (a.description?.trim().isNotEmpty == true) ...[
-                const SizedBox(height: 16),
-                SelectableText(
-                  a.description!,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ],
-              if (a.attachmentUrl?.isNotEmpty == true) ...[
-                const SizedBox(height: 16),
-                _FileButton(
-                  icon: Icons.attachment_rounded,
-                  label: a.attachmentFilename?.isNotEmpty == true
-                      ? a.attachmentFilename!
-                      : 'Attachment',
-                  load: (repo) => repo.assignmentAttachment(a.id),
-                  failure: 'Could not open the attachment.',
-                ),
-              ],
-            ],
-          ),
-        ),
-
-        // ── Mark ─────────────────────────────────────────────────────────
-        // Not released: no number, ever. The website says whether marking is
-        // running now or done and being checked.
-        if (!released && hasSubmission && progress == 'working')
-          const _Notice(
-            icon: Icons.autorenew_rounded,
-            title: 'Being marked',
-            message: 'Your paper is being marked now. This page updates when '
-                'it is done.',
-          )
-        else if (!released && hasSubmission && progress == 'awaiting_release')
-          const _Notice(
-            icon: Icons.task_alt_rounded,
-            title: 'Marked',
-            message: 'Your paper has been marked. Your copy appears here once '
-                'your teacher has finished checking it.',
-            positive: true,
-          )
-        else if (a.awaitingRelease)
-          const _Notice(
-            icon: Icons.hourglass_top_rounded,
-            title: 'Being marked',
-            message: 'Your teacher has marked this but has not published the '
-                'result yet.',
-          )
-        else if (a.isGraded)
-          _ScoreCard(
-            score: a.visibleGrade,
-            maxScore: marking?.totalMax ?? a.maxScore,
-            gradeLetter: a.gradeLetter,
-            feedback: a.submission?.feedback,
-          ),
-
-        if (released && marking != null && !a.awaitingRelease)
-          ..._breakdown(marking),
-
-        if (released && annotated && !a.awaitingRelease)
-          SectionCard(
-            title: 'Marked paper',
-            child: _FileButton(
-              icon: Icons.picture_as_pdf_rounded,
-              label: 'Open your marked paper',
-              load: (repo) => repo.gradedPdf(a.id),
-              failure: 'The marked paper is not ready yet.',
-            ),
-          ),
-
-        // ── Pages done (homework nobody marks) ───────────────────────────
-        if (a.completion != null && marking == null)
-          _CompletionCard(completion: a.completion!),
-
-        // ── Mark my paper ────────────────────────────────────────────────
-        if (x?.selfMark?.allowed == true)
-          SelfMarkCard(
-            assignmentId: a.id,
-            state: x!.selfMark!,
-            onMarked: _refreshAll,
-          ),
-
-        // ── Comments ─────────────────────────────────────────────────────
-        if (x != null && x.comments.isNotEmpty)
-          CommentsCard(
-            assignmentId: a.id,
-            comments: x.comments,
-            onChange: (_) =>
-                ref.invalidate(assignmentExtrasProvider(widget.id)),
-          ),
-
-        // ── Handed in ────────────────────────────────────────────────────
-        if (hasSubmission)
-          _HandedInCard(
-            parts: handedIn,
-            fallbackName: a.submission?.fileName,
-            submittedAt: a.submission?.submittedAt,
-            canRemove: !released && !graded && !_submitting && !_removing,
-            onRemove: _removeHandedIn,
-            onHandInAgain: graded || uploadClosed || _handInAgain
-                ? null
-                : () => setState(() => _handInAgain = true),
-          ),
-
-        if (uploadClosed)
-          _Notice(
-            icon: Icons.lock_outline_rounded,
-            title: 'Uploading is closed',
-            message: 'You sat this exam with ${guest!.className}.',
-          )
-        else if (showForm)
-          SectionCard(
-            title: hasSubmission ? 'Hand in again' : 'Hand in',
-            trailing: hasSubmission
-                ? TextButton(
-                    onPressed: _submitting
-                        ? null
-                        : () => setState(() {
-                              _handInAgain = false;
-                              _files.clear();
-                            }),
-                    child: const Text('Cancel'),
-                  )
-                : null,
-            child: _SubmissionForm(
-              controller: _text,
-              files: _files,
-              totalBytes: _totalBytes,
-              maxTotalMb: _maxTotalMb,
-              replacing: hasSubmission,
-              adding: _add,
-              onMode: (v) => setState(() => _add = v),
-              onPick: _pickFiles,
-              onRemoveFile: (f) => setState(() => _files.remove(f)),
-              onSubmit: _submitting ? null : () => _submit(a),
-              submitting: _submitting,
-              progress: _progress,
-            ),
-          )
-        else if (!hasSubmission)
-          const SectionCard(
-            title: 'Submission',
-            child: EmptyState(
-              title: 'Submissions closed',
-              message: 'You can no longer submit this item.',
-              icon: Icons.lock_outline_rounded,
-            ),
-          ),
+        for (final card in cards) Bones(loading: loading, child: card),
       ],
     );
   }

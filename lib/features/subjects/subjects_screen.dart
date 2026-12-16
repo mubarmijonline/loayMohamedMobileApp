@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../_shared/models.dart';
+import '../_shared/samples.dart';
 import '../providers.dart';
 import 'web_courses.dart';
 
@@ -22,12 +24,14 @@ class SubjectsScreen extends ConsumerWidget {
     // The website's list when the server has the bridge; today's app list
     // (no board, no awaiting courses) otherwise, so nothing breaks before it.
     final fallback = web.hasError ? ref.watch(studentClassesProvider) : null;
-    final list = web.valueOrNull ??
+    final real = web.valueOrNull ??
         [
           for (final c in fallback?.valueOrNull ?? const <StudentClass>[])
             _fromApp(c),
         ];
-    final loading = web.isLoading || (fallback?.isLoading ?? false);
+    final loading =
+        (web.isLoading || (fallback?.isLoading ?? false)) && real.isEmpty;
+    final list = loading ? Samples.courses : real;
     final failed = web.hasError && (fallback?.hasError ?? false);
     final mine = list.where((c) => !c.awaitingApproval).toList();
     final avg = mine.isEmpty
@@ -50,14 +54,14 @@ class SubjectsScreen extends ConsumerWidget {
         BrandHero(
           title: 'Courses',
           subtitle: 'Every course you are enrolled in.',
-          stat: mine.isEmpty
-              ? null
-              : '${mine.length} ${mine.length == 1 ? 'course' : 'courses'}'
-                  ' · $avg% complete',
+          stat: loading
+              ? kStatPending
+              : mine.isEmpty
+                  ? null
+                  : '${mine.length} ${mine.length == 1 ? 'course' : 'courses'}'
+                      ' · $avg% complete',
         ),
-        if (loading && list.isEmpty)
-          const SkeletonBox(height: 180, radius: 16)
-        else if (failed && list.isEmpty)
+        if (failed && list.isEmpty)
           Glass(
             child: ErrorStateView(
               message: 'Your courses could not be loaded.',
@@ -76,15 +80,18 @@ class SubjectsScreen extends ConsumerWidget {
             ),
           )
         else
-          ResponsiveGrid(
-            phone: 1,
-            tablet: 2,
-            children: [
-              for (final c in list)
-                c.awaitingApproval
-                    ? AwaitingCourseCard(course: c)
-                    : CourseCard(course: c),
-            ],
+          Bones(
+            loading: loading,
+            child: ResponsiveGrid(
+              phone: 1,
+              tablet: 2,
+              children: [
+                for (final c in list)
+                  c.awaitingApproval
+                      ? AwaitingCourseCard(course: c)
+                      : CourseCard(course: c),
+              ],
+            ),
           ),
       ],
     );

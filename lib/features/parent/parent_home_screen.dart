@@ -11,12 +11,13 @@ import '../../core/l10n/language.dart';
 import '../../core/utils/legal_links.dart';
 import '../auth/domain/student_user.dart';
 import '../auth/presentation/auth_controller.dart';
+import 'portal/samples.dart';
 import 'portal/child_screen.dart';
 import 'portal/models.dart';
 import 'portal/profile_screen.dart';
 import 'portal/repository.dart';
 import 'portal/widgets.dart';
-import '../../core/design/brand_loader.dart';
+import '../../core/design/bones.dart';
 
 /// Parent home, as the website's parent portal: a welcome, then each child
 /// as a card that opens their page. A parent with details missing fills them
@@ -50,18 +51,11 @@ class ParentHomeScreen extends ConsumerWidget {
         ];
     final missing = mine?.missing ?? const <String>[];
 
-    // Until the website answers, the moving mark: showing the children list
-    // and then jumping to the one child's page read as a glitch.
-    if (mine == null && me.isLoading) {
-      return const Scaffold(
-        extendBodyBehindAppBar: true,
-        appBar: ParentHomeBar(),
-        body: Center(child: BrandLoader(size: 72)),
-      );
-    }
-
-    // One child: their page is the home; there is nothing to choose.
-    if (mine != null && missing.isEmpty && children.length == 1) {
+    // One child: their page is the home; there is nothing to choose. The
+    // sign-in already said how many children there are, so it opens at once
+    // and fills in, rather than showing the list first and then jumping.
+    final waiting = mine == null && me.isLoading;
+    if ((mine != null || waiting) && missing.isEmpty && children.length == 1) {
       return ParentChildScreen(child: children.single, home: true);
     }
 
@@ -75,17 +69,19 @@ class ParentHomeScreen extends ConsumerWidget {
             title: first.isEmpty
                 ? context.tr('Parent portal', 'بوابة ولي الأمر')
                 : context.tr('Hello,\n$first', 'أهلاً،\n$first'),
-            subtitle: children.isEmpty
-                ? context.tr(
-                    'Your child’s assignments, exams and attendance.',
-                    'واجبات ابنك وامتحاناته وحضوره.',
-                  )
-                : context.tr(
-                    '${children.length} '
-                        '${children.length == 1 ? 'child' : 'children'} '
-                        'linked to your account.',
-                    '${_arChildren(children.length)} بحساب حضرتك.',
-                  ),
+            subtitle: waiting && children.isEmpty
+                ? ''
+                : children.isEmpty
+                    ? context.tr(
+                        'Your child’s assignments, exams and attendance.',
+                        'واجبات ابنك وامتحاناته وحضوره.',
+                      )
+                    : context.tr(
+                        '${children.length} '
+                            '${children.length == 1 ? 'child' : 'children'} '
+                            'linked to your account.',
+                        '${_arChildren(children.length)} بحساب حضرتك.',
+                      ),
           ),
           if (mine != null && missing.isNotEmpty)
             SectionCard(
@@ -114,9 +110,7 @@ class ParentHomeScreen extends ConsumerWidget {
                 ],
               ),
             )
-          else if (children.isEmpty && me.isLoading)
-            const SkeletonBox(height: 96, radius: 16)
-          else if (children.isEmpty)
+          else if (children.isEmpty && !waiting)
             Glass(
               child: EmptyState(
                 title: context.tr(
@@ -133,10 +127,17 @@ class ParentHomeScreen extends ConsumerWidget {
               ),
             )
           else
-            ResponsiveGrid(
-              phone: 1,
-              tablet: 2,
-              children: [for (final c in children) _ChildCard(child: c)],
+            Bones(
+              loading: waiting,
+              child: ResponsiveGrid(
+                phone: 1,
+                tablet: 2,
+                children: [
+                  for (final c
+                      in children.isEmpty ? ParentSamples.children : children)
+                    _ChildCard(child: c),
+                ],
+              ),
             ),
         ],
       ),

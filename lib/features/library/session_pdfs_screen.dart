@@ -7,6 +7,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/design/app_back_button.dart';
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
@@ -16,6 +17,7 @@ import 'library_models.dart';
 import 'library_repository.dart';
 import '../../core/design/brand_loader.dart';
 import '../../core/design/near_screen.dart';
+import '../_shared/samples.dart';
 
 /// Session PDFs, as the website's page: every handout of the student's
 /// courses, a section per course, a folder per topic, numbered within it,
@@ -96,9 +98,12 @@ class _SessionPdfsSectionState extends ConsumerState<SessionPdfsSection> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(sessionPdfsProvider);
-    final all = (async.valueOrNull ?? const <SessionPdf>[])
-        .where((p) => widget.classId == null || p.classId == widget.classId)
-        .toList();
+    final loading = async.isLoading && !async.hasValue;
+    final all = loading
+        ? Samples.pdfs
+        : (async.valueOrNull ?? const <SessionPdf>[])
+            .where((p) => widget.classId == null || p.classId == widget.classId)
+            .toList();
     final shown = all.where(_matches).toList();
     final shelves = shelve<SessionPdf>(
       shown,
@@ -108,9 +113,7 @@ class _SessionPdfsSectionState extends ConsumerState<SessionPdfsSection> {
     );
 
     final Widget body;
-    if (async.isLoading && !async.hasValue) {
-      body = const SkeletonBox(height: 260, radius: 16);
-    } else if (async.hasError && !async.hasValue) {
+    if (async.hasError && !async.hasValue) {
       body = Glass(
         child: ErrorStateView(
           message: async.error is AppFailure
@@ -143,7 +146,7 @@ class _SessionPdfsSectionState extends ConsumerState<SessionPdfsSection> {
       );
     }
 
-    return Column(
+    final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (all.length > 3) ...[
@@ -171,6 +174,7 @@ class _SessionPdfsSectionState extends ConsumerState<SessionPdfsSection> {
         body,
       ],
     );
+    return Bones(loading: loading, child: page);
   }
 }
 

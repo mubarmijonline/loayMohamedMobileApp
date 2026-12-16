@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/design/bones.dart';
 import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
@@ -9,6 +10,7 @@ import 'attendance_screen.dart';
 import 'learning_screen.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'samples.dart';
 import 'widgets.dart';
 import 'work_detail_screen.dart';
 import 'work_screens.dart';
@@ -70,7 +72,8 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
       children: [
         BrandHero(
           title: _child.name,
-          subtitle: courseLine.isEmpty ? null : courseLine,
+          // Its room is kept until it is known.
+          subtitle: courseLine.isEmpty ? ' ' : courseLine,
         ),
         if (several)
           Wrap(
@@ -144,6 +147,7 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
           ],
         ),
         AsyncSection<Summary>(
+          sample: ParentSamples.summary,
           value: summary,
           onRetry: () => ref.invalidate(parentSummaryProvider(view)),
           builder: (s) => _SummaryBody(
@@ -177,7 +181,23 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
                 ),
                 const SizedBox(height: 12),
                 ...notices.when(
-                  loading: () => const [LinearProgressIndicator()],
+                  loading: () => [
+                    Bones(
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < 4; i++)
+                            const ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text('New homework is set'),
+                              subtitle: Text(
+                                'Homework on algebra is due on Saturday.\n'
+                                'Saturday 12 October',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                   error: (_, __) => [
                     MutedText(
                       context.tr(

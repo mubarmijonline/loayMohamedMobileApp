@@ -8,6 +8,7 @@ import '../../../core/design/tokens.dart';
 import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'samples.dart';
 import 'widgets.dart';
 
 /// One exam or assignment, as the website's parent page: the mark, the
@@ -31,6 +32,7 @@ class ParentWorkDetailScreen extends ConsumerWidget {
       onRefresh: () async => ref.invalidate(parentWorkDetailProvider(key)),
       children: [
         AsyncSection<WorkDetail>(
+          sample: ParentSamples.detail,
           value: detail,
           onRetry: () => ref.invalidate(parentWorkDetailProvider(key)),
           builder: (d) => _Body(child: child, detail: d),

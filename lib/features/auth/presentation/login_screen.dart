@@ -49,8 +49,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!(_form.currentState?.validate() ?? false)) return;
 
     final auth = ref.read(authControllerProvider.notifier);
-    final parentPassword =
-        ref.read(signInOptionsProvider).valueOrNull?.parentPassword ?? false;
+    final parentPassword = (ref.read(signInOptionsProvider).valueOrNull ??
+            SignInOptions.ofThisPhone)
+        .parentPassword;
 
     if (_role == _RoleTab.parent && !parentPassword) {
       final phone = toE164(_country.code, _phone.text);
@@ -134,10 +135,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final t = context.tokens;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final parent = _role == _RoleTab.parent;
-    // Parents sign in by code today; with the website password only when the
-    // server says so, and then the form shows the password box as students'.
-    final needsPassword = !parent ||
-        (ref.watch(signInOptionsProvider).valueOrNull?.parentPassword ?? false);
+    // Parents sign in with the website's password or by a code, as the server
+    // says for this kind of phone.
+    final options = ref.watch(signInOptionsProvider).valueOrNull ??
+        SignInOptions.ofThisPhone;
+    final needsPassword = !parent || options.parentPassword;
     return Scaffold(
       body: GestureDetector(
         // Tap anywhere outside a field to put the keyboard away: the iOS

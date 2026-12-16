@@ -7,6 +7,7 @@
 // date below is made up.
 import 'package:intl/intl.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -42,6 +43,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'areas/all.dart';
 
 const _out = String.fromEnvironment('PREVIEW_OUT');
+
+/// Photograph the loading state instead: only the sign-in is answered.
+///   --dart-define=PREVIEW_LOADING=true
+const _loading = bool.fromEnvironment('PREVIEW_LOADING');
 
 String _iso(int days) =>
     DateTime.now().toUtc().add(Duration(days: days)).toIso8601String();
@@ -417,6 +422,9 @@ class _Server implements HttpClientAdapter {
     Stream<List<int>>? body,
     Future<void>? cancel,
   ) async {
+    if (_loading && !o.path.contains('/auth/')) {
+      return Completer<ResponseBody>().future;
+    }
     final data = _answer(o.path, o.queryParameters);
     if (data == null) {
       return ResponseBody.fromString(

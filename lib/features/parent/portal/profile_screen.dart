@@ -9,6 +9,7 @@ import '../../../core/l10n/language.dart';
 import '../../auth/presentation/auth_controller.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'samples.dart';
 import 'widgets.dart';
 
 /// What the website said was wrong, and the field it is about. The website
@@ -44,6 +45,7 @@ class ParentProfileScreen extends ConsumerWidget {
           portrait: false,
         ),
         AsyncSection<ParentMe>(
+          sample: ParentSamples.me,
           value: me,
           onRetry: () => ref.invalidate(parentMeProvider),
           builder: (m) => ResponsiveGrid(

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/app_back_button.dart';
+import '../../core/design/bones.dart';
 import '../../core/design/components.dart';
 import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../content_player/qr_clip_player_screen.dart';
 import 'classified.dart';
+import '../_shared/samples.dart';
 
 /// Opens a classified question's clip.
 void playClassified(BuildContext context, ClassifiedQuestion q) {
@@ -45,10 +47,10 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final async = ref.watch(classifiedProvider);
-    if (async.isLoading && !async.hasValue) {
-      return const SkeletonBox(height: 200, radius: 16);
-    }
-    final lib = async.valueOrNull ?? const ClassifiedLibrary();
+    final loading = async.isLoading && !async.hasValue;
+    final lib = loading
+        ? Samples.classified
+        : async.valueOrNull ?? const ClassifiedLibrary();
     if (!lib.hasVideos) {
       if (!widget.showEmpty) return const SizedBox.shrink();
       return const Glass(
@@ -66,7 +68,7 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
       orElse: () => books.firstWhere((b) => b.videos > 0),
     );
 
-    return Column(
+    final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Glass(
@@ -140,6 +142,7 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
         ),
       ],
     );
+    return Bones(loading: loading, child: page);
   }
 }
 

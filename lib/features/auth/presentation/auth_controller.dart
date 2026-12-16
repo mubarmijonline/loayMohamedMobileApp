@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,7 +60,7 @@ final signInOptionsProvider = FutureProvider.autoDispose<SignInOptions>(
     } catch (_) {
       final retry = Timer(const Duration(seconds: 5), ref.invalidateSelf);
       ref.onDispose(retry.cancel);
-      return SignInOptions(parentPassword: !Platform.isIOS);
+      return SignInOptions.ofThisPhone;
     }
   },
 );

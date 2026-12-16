@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'bones.dart';
 import 'tokens.dart';
 
 /// The website's surfaces: the backdrop every page sits on, tinted glass
@@ -475,7 +476,7 @@ class ScoreRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final c = color ?? t.primary;
+    final c = isBones(context) ? t.surface2 : color ?? t.primary;
     return SizedBox(
       width: size,
       height: size,
@@ -519,13 +520,19 @@ class ToneIcon extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: tone.bg, shape: BoxShape.circle),
-        alignment: Alignment.center,
-        child: Icon(icon, size: size * 0.56, color: tone.fg),
-      );
+  Widget build(BuildContext context) {
+    final bones = isBones(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: bones ? context.tokens.surface2 : tone.bg,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: bones ? null : Icon(icon, size: size * 0.56, color: tone.fg),
+    );
+  }
 }
 
 /// The Loay mark, as the website shows it: the navy mark in light mode, its

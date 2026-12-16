@@ -8,6 +8,7 @@ import '../../../core/design/tokens.dart';
 import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'samples.dart';
 import 'widgets.dart';
 import 'work_detail_screen.dart';
 
@@ -46,6 +47,7 @@ class ParentExamsScreen extends ConsumerWidget {
           portrait: false,
         ),
         AsyncSection<List<WorkRow>>(
+          sample: ParentSamples.works,
           value: rows,
           onRetry: () => ref.invalidate(parentWorkProvider(view)),
           builder: (all) => _ExamsBody(child: child, rows: all),
@@ -340,6 +342,7 @@ class ParentHomeworkScreen extends ConsumerWidget {
             firstName: child.firstName,
           ),
         AsyncSection<List<WorkRow>>(
+          sample: ParentSamples.works,
           value: rows,
           onRetry: () => ref.invalidate(parentWorkProvider(view)),
           builder: (all) => _HomeworkBody(child: child, rows: all),

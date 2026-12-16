@@ -12,6 +12,7 @@ import '../../../core/error/failures.dart';
 import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'samples.dart';
 import 'widgets.dart';
 import '../../../core/design/brand_loader.dart';
 
@@ -67,6 +68,7 @@ class ParentAttendanceScreen extends ConsumerWidget {
           portrait: false,
         ),
         AsyncSection<Attendance>(
+          sample: ParentSamples.attendance,
           value: data,
           onRetry: () => ref.invalidate(parentAttendanceProvider(view)),
           builder: (a) => _Body(

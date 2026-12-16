@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/design/bones.dart';
 import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/l10n/language.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'samples.dart';
 import 'widgets.dart';
 
 enum LearningTab { videos, pastPapers, pdfs, sheets, reports }
@@ -46,6 +48,7 @@ class _ParentLearningScreenState extends ConsumerState<ParentLearningScreen> {
           portrait: false,
         ),
         AsyncSection<Learning>(
+          sample: ParentSamples.learning,
           value: data,
           onRetry: () => ref.invalidate(parentLearningProvider(view)),
           builder: (l) => Column(
@@ -227,7 +230,9 @@ class LessonRow extends StatelessWidget {
                     bottom: Radius.circular(12),
                   ),
                   child: LinearProgressIndicator(
-                    value: (l.percent / 100).clamp(0, 1).toDouble(),
+                    value: isBones(context)
+                        ? 0
+                        : (l.percent / 100).clamp(0, 1).toDouble(),
                     backgroundColor: Colors.black38,
                     valueColor: AlwaysStoppedAnimation(
                       l.watched ? t.success.fg : t.primary,
