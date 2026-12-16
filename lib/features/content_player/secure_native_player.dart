@@ -9,6 +9,7 @@ import '../../core/logging/app_logger.dart';
 import '../../core/security/capture_event.dart';
 import '../../core/security/screen_guard.dart';
 import '../_shared/models.dart';
+import 'fullscreen_turn.dart';
 import 'player_seek.dart';
 import 'r2_playback.dart';
 import 'watermark_layer.dart';
@@ -54,9 +55,13 @@ class SecureNativePlayer extends StatefulWidget {
     this.onSpeedChanged,
     this.cover,
     this.handle,
+    this.turning = false,
   });
 
   final ContentEmbed embed;
+
+  /// The screen is turning: the picture alone, no controls ([TurnFade]).
+  final bool turning;
 
   /// The speed to start at (the student's last choice, [PlayerSpeed]).
   final double initialSpeed;
@@ -545,11 +550,14 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
             ),
 
           if (ready && _blockedBy == null && !_coverUp)
-            _Controls(
-              controller: c,
-              title: widget.title,
-              speed: _speed,
-              onSpeed: _setSpeed,
+            TurnFade(
+              turning: widget.turning,
+              child: _Controls(
+                controller: c,
+                title: widget.title,
+                speed: _speed,
+                onSpeed: _setSpeed,
+              ),
             ),
 
           if (ready && _blockedBy == null && _coverUp)

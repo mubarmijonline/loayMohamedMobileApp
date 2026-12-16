@@ -61,6 +61,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     ProfileScreen(),
   ];
 
+  /// The tabs keep their state when the bar moves between the bottom and the
+  /// side. A phone on its side is wide enough for the rail, so watching a
+  /// video full screen used to rebuild and reload every tab behind it.
+  final _pagesKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -80,7 +85,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     final index = ref.watch(shellTabProvider);
     final unread = ref.watch(notificationsControllerProvider).unreadCount;
     final tablet = isTablet(context);
-    final pages = IndexedStack(index: index, children: _pages);
+    final pages = IndexedStack(key: _pagesKey, index: index, children: _pages);
 
     return Scaffold(
       extendBody: true,

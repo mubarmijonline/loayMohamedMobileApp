@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
@@ -16,6 +15,7 @@ import '../_shared/models.dart';
 import '../auth/presentation/auth_controller.dart';
 import '../providers.dart';
 import '../student_repository.dart';
+import 'fullscreen_turn.dart';
 import 'player_seek.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
@@ -88,8 +88,7 @@ class ContentPlayerScreen extends ConsumerStatefulWidget {
 }
 
 class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
-    with WidgetsBindingObserver {
-  bool _fullscreen = false;
+    with WidgetsBindingObserver, FullscreenTurn {
   Timer? _showChromeTimer;
   bool _chromeVisible = true;
 
@@ -244,8 +243,6 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
     // its own dispose() — no audio survives the route pop.
     WidgetsBinding.instance.removeObserver(this);
     _showChromeTimer?.cancel();
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -330,26 +327,11 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
     if (_chromeVisible) _scheduleChromeHide();
   }
 
-  Future<void> _enterFullscreen() async {
-    setState(() => _fullscreen = true);
-    await SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    setState(() => _chromeVisible = true);
+  void _toggleFullscreen() {
+    if (fullscreen) _sendHeartbeat(force: true);
+    _chromeVisible = true;
     _scheduleChromeHide();
-  }
-
-  Future<void> _exitFullscreen() async {
-    await _sendHeartbeat(force: true);
-    setState(() => _fullscreen = false);
-    await SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-    ]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    setState(() => _chromeVisible = true);
-    _scheduleChromeHide();
+    toggleFullscreen();
   }
 
   /// Re-mints the embed and rebuilds the player.
@@ -374,32 +356,23 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
   @override
   Widget build(BuildContext context) {
     final embed = ref.watch(contentEmbedProvider(widget.contentId));
-    final orientation = MediaQuery.of(context).orientation;
-    // Sync internal _fullscreen flag with real orientation.
-    final isLandscape = orientation == Orientation.landscape;
-    if (isLandscape != _fullscreen) {
-      // Don't call setState during build — schedule a microtask.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_fullscreen != isLandscape) {
-          setState(() => _fullscreen = isLandscape);
-        }
-      });
-    }
-
     return PopScope(
-      canPop: !_fullscreen,
+      canPop: !fullscreen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _fullscreen) _exitFullscreen();
+        if (!didPop && fullscreen) _toggleFullscreen();
       },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
-          top: !_fullscreen,
+          top: !fullscreen,
+          // The bars come back a moment after the turn; keep their room.
+          minimum: EdgeInsets.only(top: fullscreen ? 0 : topInset),
+          left: !fullscreen,
+          right: !fullscreen,
           // Respect the bottom inset in portrait so the embedded player's
           // timeline / play / fullscreen controls don't sit under the home
           // indicator. In fullscreen we want true full-bleed video.
-          bottom: !_fullscreen,
+          bottom: !fullscreen,
           child: embed.when(
             loading: () => const _Loading(),
             error: (e, _) => _ErrorView(
@@ -557,6 +530,7 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
           _kv?.setString(PlayerSpeed.storageKey, '$s');
         },
         handle: _handle,
+        turning: turning,
         // Behind a cover until Play, with the course and topic, as the
         // website's player.
         cover: PlayerCover(
@@ -612,7 +586,7 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
       extras: extras,
     );
     // Full screen, and the old embedded players: the video alone.
-    if (_fullscreen || embed.needsWebView) return video;
+    if (fullscreen || embed.needsWebView) return video;
     // Portrait: the video, then the lesson under it as the website lays it
     // out (title, course and topic, the past paper's questions).
     return ColoredBox(
@@ -622,10 +596,12 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
         children: [
           AspectRatio(aspectRatio: 16 / 9, child: video),
           Expanded(
-            child: _LessonPanel(
-              title: widget.title ?? 'Lesson',
-              extras: extras,
-              handle: _handle,
+            child: EaseIn(
+              child: _LessonPanel(
+                title: widget.title ?? 'Lesson',
+                extras: extras,
+                handle: _handle,
+              ),
             ),
           ),
         ],
@@ -672,11 +648,14 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
             top: 12,
             right: 12,
             child: SafeArea(
-              child: _RoundIcon(
-                icon: _fullscreen
-                    ? Icons.fullscreen_exit_rounded
-                    : Icons.fullscreen_rounded,
-                onTap: _fullscreen ? _exitFullscreen : _enterFullscreen,
+              child: TurnFade(
+                turning: turning,
+                child: _RoundIcon(
+                  icon: fullscreen
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                  onTap: _toggleFullscreen,
+                ),
               ),
             ),
           ),
@@ -687,20 +666,23 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
             top: 12,
             left: 12,
             child: SafeArea(
-              child: _RoundIcon(
-                icon: _fullscreen
-                    ? Icons.close_rounded
-                    : Icons.arrow_back_ios_new_rounded,
-                onTap: () async {
-                  if (_fullscreen) {
-                    await _exitFullscreen();
-                  } else {
-                    await _sendHeartbeat(force: true);
-                    if (mounted) {
-                      Navigator.of(context).maybePop();
+              child: TurnFade(
+                turning: turning,
+                child: _RoundIcon(
+                  icon: fullscreen
+                      ? Icons.close_rounded
+                      : Icons.arrow_back_ios_new_rounded,
+                  onTap: () async {
+                    if (fullscreen) {
+                      _toggleFullscreen();
+                    } else {
+                      await _sendHeartbeat(force: true);
+                      if (mounted) {
+                        Navigator.of(context).maybePop();
+                      }
                     }
-                  }
-                },
+                  },
+                ),
               ),
             ),
           ),

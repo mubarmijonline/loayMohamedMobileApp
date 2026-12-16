@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/tokens.dart';
@@ -12,6 +11,7 @@ import '../../core/providers.dart';
 import '../../core/security/playback_gate.dart';
 import '../_shared/models.dart';
 import '../auth/presentation/auth_controller.dart';
+import 'fullscreen_turn.dart';
 import 'player_seek.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
@@ -105,10 +105,15 @@ class QrClipPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<QrClipPlayerScreen> createState() => _QrClipPlayerScreenState();
 }
 
-class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
+class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen>
+    with FullscreenTurn {
   String? _authHeader;
   double _speed = 1;
-  bool _fullscreen = false;
+
+  /// One player through a turn: the same key upright and full screen, so the
+  /// video moves with its place and sound. Without it every turn opened the
+  /// clip again from the start.
+  final _playerKey = GlobalKey();
 
   /// The first link comes with the clip's details; later ones are asked for.
   bool _usedFirstLink = false;
@@ -134,31 +139,6 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
     final tokens = await ref.read(tokenStoreProvider).read();
     if (!mounted || tokens == null) return;
     setState(() => _authHeader = 'Bearer ${tokens.accessToken}');
-  }
-
-  @override
-  void dispose() {
-    if (_fullscreen) {
-      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    }
-    super.dispose();
-  }
-
-  Future<void> _toggleFullscreen() async {
-    final full = !_fullscreen;
-    setState(() => _fullscreen = full);
-    await SystemChrome.setPreferredOrientations(
-      full
-          ? const [
-              DeviceOrientation.landscapeLeft,
-              DeviceOrientation.landscapeRight,
-            ]
-          : DeviceOrientation.values,
-    );
-    await SystemChrome.setEnabledSystemUIMode(
-      full ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
-    );
   }
 
   String _watermark() {
@@ -192,6 +172,7 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
       authHeader: auth,
       screenGuard: ref.read(screenGuardProvider),
       title: clip.heading,
+      turning: turning,
       initialSpeed: _speed,
       onSpeedChanged: (s) {
         _speed = s;
@@ -219,11 +200,10 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
   Widget build(BuildContext context) {
     final clip = ref.watch(qrClipProvider(widget.code));
     final permission = ref.watch(playbackPermissionProvider);
-    final landscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
-    final full = _fullscreen || landscape;
+    final full = fullscreen;
 
     Widget videoArea(QrClip c) => Stack(
+          key: _playerKey,
           fit: StackFit.expand,
           children: [
             permission.when(
@@ -243,12 +223,15 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
               top: 8,
               right: 8,
               child: SafeArea(
-                child: _CircleIcon(
-                  icon: full
-                      ? Icons.fullscreen_exit_rounded
-                      : Icons.fullscreen_rounded,
-                  label: full ? 'Exit full screen' : 'Full screen',
-                  onTap: _toggleFullscreen,
+                child: TurnFade(
+                  turning: turning,
+                  child: _CircleIcon(
+                    icon: full
+                        ? Icons.fullscreen_exit_rounded
+                        : Icons.fullscreen_rounded,
+                    label: full ? 'Exit full screen' : 'Full screen',
+                    onTap: toggleFullscreen,
+                  ),
                 ),
               ),
             ),
@@ -257,12 +240,13 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
                 top: 8,
                 left: 8,
                 child: SafeArea(
-                  child: _CircleIcon(
-                    icon: Icons.close_rounded,
-                    label: 'Close',
-                    onTap: () => _fullscreen
-                        ? _toggleFullscreen()
-                        : Navigator.of(context).maybePop(),
+                  child: TurnFade(
+                    turning: turning,
+                    child: _CircleIcon(
+                      icon: Icons.close_rounded,
+                      label: 'Close',
+                      onTap: toggleFullscreen,
+                    ),
                   ),
                 ),
               ),
@@ -270,9 +254,9 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
         );
 
     return PopScope(
-      canPop: !_fullscreen,
+      canPop: !full,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _fullscreen) _toggleFullscreen();
+        if (!didPop && full) toggleFullscreen();
       },
       child: Scaffold(
         backgroundColor: AppTokens.dark.bg,
@@ -295,14 +279,28 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen> {
               ? ColoredBox(color: Colors.black, child: videoArea(c))
               : SafeArea(
                   bottom: false,
-                  child: ListView(
-                    padding: EdgeInsets.zero,
-                    children: [
-                      _TopBar(onBack: () => Navigator.of(context).maybePop()),
-                      _QuestionHeader(clip: c),
-                      AspectRatio(aspectRatio: 16 / 9, child: videoArea(c)),
-                      const SizedBox(height: 24),
-                    ],
+                  minimum: EdgeInsets.only(top: topInset),
+                  // Not a ListView: it builds its children late, when the
+                  // player has already to be moved.
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        EaseIn(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _TopBar(
+                                onBack: () => Navigator.of(context).maybePop(),
+                              ),
+                              _QuestionHeader(clip: c),
+                            ],
+                          ),
+                        ),
+                        AspectRatio(aspectRatio: 16 / 9, child: videoArea(c)),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
                   ),
                 ),
         ),
