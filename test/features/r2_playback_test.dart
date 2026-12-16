@@ -1,7 +1,8 @@
 // The native player plays a lesson from a signed R2 link when the server
 // offers one (backend milestone 75), never sends the Bearer token to R2, swaps
 // to a fresh link before the hour is up at the same place, and falls back to
-// our own proxy, marked `?proxy=1&why=`, when R2 errors.
+// our own proxy, marked `?proxy=1&why=`, only after R2 fails three times
+// (owner, 2026-12-17: the proxy costs money).
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -149,7 +150,7 @@ void main() {
   }
 
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
@@ -276,7 +277,33 @@ void main() {
   });
 
   testWidgets(
-      'an error mid-lesson on R2 falls back to the proxy at the same place',
+      'an error mid-lesson on R2 gets a fresh R2 link at the same place, not the proxy',
+      (tester) async {
+    // Owner, 2026-12-17: our own server costs money; one error is not R2 failing.
+    var asked = 0;
+    await pumpPlayer(tester, () async {
+      asked++;
+      return VideoLink(
+        url: 'https://r2.test/a.mp4?sig=$asked',
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      );
+    });
+    await settle(tester);
+    platform.players[1]!.position = const Duration(minutes: 10);
+    await tester.pump(const Duration(milliseconds: 600));
+    platform.players[1]!.events
+        .addError(PlatformException(code: 'VideoError', message: 'HTTP 403'));
+    await settle(tester);
+    final last = platform.players[2]!;
+    expect(last.uri, 'https://r2.test/a.mp4?sig=2');
+    expect(last.headers, isEmpty);
+    expect(last.position, const Duration(minutes: 10));
+    expect(find.text('Try again'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'R2 failing three times falls back to the proxy at the same place, named after the first failure',
       (tester) async {
     await pumpPlayer(
       tester,
@@ -288,14 +315,21 @@ void main() {
     await settle(tester);
     platform.players[1]!.position = const Duration(minutes: 10);
     await tester.pump(const Duration(milliseconds: 600));
+    platform.refuse.add('https://r2.test/');
     platform.players[1]!.events
         .addError(PlatformException(code: 'VideoError', message: 'HTTP 403'));
     await settle(tester);
-    final last = platform.players[2]!;
-    expect(Uri.parse(last.uri).queryParameters['why'], 'error');
+    final last = platform.players[platform.players.length]!;
+    final u = Uri.parse(last.uri);
+    expect(u.queryParameters['proxy'], '1');
+    expect(u.queryParameters['why'], 'error');
     expect(last.headers['Authorization'], 'Bearer secret');
     expect(last.position, const Duration(minutes: 10));
-    expect(find.text('Try again'), findsNothing);
+    expect(
+      platform.players.values.where((p) => p.uri.startsWith('https://r2.test/')).length,
+      3,
+      reason: 'the first link and two fresh ones before the proxy',
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -445,12 +479,14 @@ void main() {
         speed: 2,
       );
       await settle(tester);
+      platform.refuse.add('https://r2.test/');
       platform.players[1]!.events.addError(
         PlatformException(code: 'VideoError', message: 'HTTP 403'),
       );
       await settle(tester);
-      expect(Uri.parse(platform.players[2]!.uri).queryParameters['proxy'], '1');
-      expect(platform.players[2]!.speed, 2);
+      final last = platform.players[platform.players.length]!;
+      expect(Uri.parse(last.uri).queryParameters['proxy'], '1');
+      expect(last.speed, 2);
       await tester.pumpWidget(const SizedBox());
     });
 

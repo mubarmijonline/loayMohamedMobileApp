@@ -153,6 +153,11 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// When buffering on R2 began, for the stall watchdog.
   DateTime? _bufferingSince;
 
+  /// R2's failures in this lesson (time and reason), and when a fresh link was
+  /// last asked for: see [R2Playback].
+  final List<(DateTime, String)> _r2Failures = [];
+  DateTime? _freshAt;
+
   /// The first open succeeded; from then on swaps and [_onTick] take over.
   bool _opened = false;
 
@@ -229,7 +234,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       AppLogger.I.e('Native player failed to initialise: $e');
       if (!mounted) return;
       if (_link != null) {
-        await _fallBack('e_init');
+        await _r2Failed('e_init');
         return;
       }
       setState(() {
@@ -248,6 +253,38 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     if (link == null) {
       // R2 switched off, or no answer: the old way for the rest of the lesson.
       await _fallBack('expired');
+      return;
+    }
+    await _swapTo(
+      _controllerFor(Uri.parse(link.url), withAuth: false),
+      link: link,
+    );
+  }
+
+  /// R2 failed (an error, or a link that never opened): a fresh link, and only
+  /// after [R2Playback.tries] failures within [R2Playback.failureWindow] the
+  /// proxy, named after the first of them.
+  Future<void> _r2Failed(String why) async {
+    final now = DateTime.now();
+    _r2Failures
+      ..removeWhere((f) => now.difference(f.$1) >= R2Playback.failureWindow)
+      ..add((now, why));
+    if (_r2Failures.length >= R2Playback.tries) {
+      await _fallBack(_r2Failures.first.$2);
+      return;
+    }
+    await _freshLink(why);
+  }
+
+  /// A fresh R2 link at the same place (a failure, or a slow line).
+  Future<void> _freshLink(String why) async {
+    _switching = true;
+    _freshAt = DateTime.now();
+    final link = await widget.linkSource?.call();
+    if (!mounted) return;
+    if (link == null) {
+      // R2 switched off, or no answer: the old way for the rest of the lesson.
+      await _fallBack(why);
       return;
     }
     await _swapTo(
@@ -280,7 +317,8 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     // playing at the resume point, as [_open] would have.
     final play = (!_opened && !_coverUp) || _seeded;
     try {
-      await next.initialize();
+      // A fresh R2 link that never opens has failed (R2 holding the line open).
+      await (link != null ? next.initialize().timeout(R2Playback.openLimit) : next.initialize());
       if (!mounted) {
         await next.dispose();
         return;
@@ -325,10 +363,14 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       });
     } on Object catch (e) {
       AppLogger.I.e('Native player failed to switch source: $e');
-      if (next != _controller) await next.dispose();
+      // Disposing a player that never opened can wait on that open forever: let
+      // it go in the background, the retry must go on.
+      if (next != _controller) {
+        next.dispose().then((_) {}, onError: (Object _) {});
+      }
       if (!mounted) return;
       if (link != null) {
-        await _fallBack('e_refresh');
+        await _r2Failed('e_refresh');
         return;
       }
       _switching = false;
@@ -340,20 +382,24 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     }
   }
 
-  /// R2 upkeep on every tick: an error or a long stall falls back, and a link
-  /// near its expiry is swapped for a fresh one. True when a swap started.
+  /// R2 upkeep on every tick: an error counts as a failure, a long stall gets
+  /// a fresh link now and then (the lesson had opened, so R2 answers: a slow
+  /// line, which our server would not make faster), and a link near its expiry
+  /// is swapped for a fresh one. True when a swap started.
   bool _watchR2(VideoPlayerController c) {
     final link = _link;
     if (link == null || _switching) return false;
     if (c.value.hasError) {
-      _fallBack('error');
+      _r2Failed('error');
       return true;
     }
     final now = DateTime.now();
     if (c.value.isBuffering && c.value.isPlaying) {
       final since = _bufferingSince ??= now;
-      if (now.difference(since) >= R2Playback.stallLimit) {
-        _fallBack('stall');
+      final fresh = _freshAt;
+      if (now.difference(since) >= R2Playback.stallLimit &&
+          (fresh == null || now.difference(fresh) >= R2Playback.freshLinkEvery)) {
+        _freshLink('stall');
         return true;
       }
     } else {

@@ -1,8 +1,11 @@
 /// Rules for playing a lesson from a signed R2 link (backend milestone 75).
 ///
-/// The server hands the app a link that plays for an hour. The player swaps to
-/// a fresh link shortly before that, at the same place, and falls back to our
-/// own proxy for the rest of the lesson if R2 errors or stalls, telling the
+/// The server hands the app a link with its lifetime. The player swaps to a
+/// fresh link shortly before it ends, at the same place. Owner, 2026-12-17:
+/// our own proxy costs money, so only a real failure may use it. Buffering
+/// after the lesson opened (a slow line) gets a fresh R2 link now and then,
+/// never the proxy; an error gets fresh links, and only after [tries] failures
+/// within [failureWindow] the proxy for the rest of the lesson, telling the
 /// server why (`?proxy=1&why=`) so the fallback is counted and alerted on.
 class R2Playback {
   R2Playback._();
@@ -14,6 +17,16 @@ class R2Playback {
   /// Buffering this long on an R2 link counts as a stall: some players wait
   /// silently on a refused request instead of reporting an error.
   static const stallLimit = Duration(seconds: 20);
+
+  /// A slow line gets a fresh link at most this often.
+  static const freshLinkEvery = Duration(minutes: 2);
+
+  /// R2 has really failed after this many failures within [failureWindow].
+  static const tries = 3;
+  static const failureWindow = Duration(minutes: 5);
+
+  /// A fresh link whose player has not opened after this long has failed.
+  static const openLimit = Duration(seconds: 40);
 
   static bool needsRefresh(DateTime expiresAt, DateTime now) =>
       !now.isBefore(expiresAt.subtract(refreshMargin));
