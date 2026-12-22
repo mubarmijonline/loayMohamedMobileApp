@@ -419,6 +419,7 @@ void main() {
           'heading': 'Question 6',
           'session': 'January 2023',
           'topic': 'Ratio',
+          'partial_note': 'This video solves part (a) only.',
         },
         'url': 'https://r2.test/c.mp4?sig=1',
         'expires_in': 3600,
@@ -427,6 +428,7 @@ void main() {
       expect(clip.heading, 'Question 6');
       expect(clip.paperLine, '4MA1 · Paper 1H');
       expect(clip.link?.url, 'https://r2.test/c.mp4?sig=1');
+      expect(clip.partialNote, 'This video solves part (a) only.');
       final bare = QrClip.fromJson({
         'title': 'Some clip',
         'url': null,
@@ -435,6 +437,7 @@ void main() {
       });
       expect(bare.heading, 'Some clip');
       expect(bare.link, isNull);
+      expect(bare.partialNote, '');
     });
 
     testWidgets('the speed carries over a fresh R2 link', (tester) async {

@@ -30,6 +30,7 @@ class QrClip {
     this.heading = '',
     this.session = '',
     this.topic = '',
+    this.partialNote = '',
     this.link,
   });
 
@@ -42,6 +43,10 @@ class QrClip {
   final String heading;
   final String session;
   final String topic;
+
+  /// Set when the clip solves only some parts, e.g. "This video solves part
+  /// (a) only." (owner, 2026-12-22); shown under the heading, as on /q.
+  final String partialNote;
 
   /// A signed R2 link, or null when R2 is not serving this clip.
   final VideoLink? link;
@@ -63,6 +68,7 @@ class QrClip {
           : heading,
       session: text(q['session']),
       topic: text(q['topic']),
+      partialNote: text(q['partial_note']),
       link: VideoLink.fromJson(j),
     );
   }
@@ -405,6 +411,27 @@ class _QuestionHeader extends StatelessWidget {
                   pill(clip.session, icon: Icons.event_rounded),
                 if (clip.topic.isNotEmpty) pill(clip.topic),
               ],
+            ),
+          ],
+          if (clip.partialNote.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF4D6),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Semantics(
+                label: 'Note',
+                child: Text(
+                  clip.partialNote,
+                  style: const TextStyle(
+                    color: Color(0xFF6B4B00),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ),
           ],
           const SizedBox(height: 14),
