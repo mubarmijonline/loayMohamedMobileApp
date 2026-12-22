@@ -99,9 +99,12 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
                 ],
               ),
               const SizedBox(height: 4),
-              const MutedText(
-                'Choose a topic and a question from your classified book to '
-                'watch its solution, or scan the QR code next to it.',
+              MutedText(
+                current.byPaper
+                    ? 'Choose an exam and a question to watch its solution.'
+                    : 'Choose a topic and a question from your classified '
+                        'book to watch its solution, or scan the QR code next '
+                        'to it.',
                 maxLines: 3,
               ),
               if (books.length > 1) ...[
@@ -130,26 +133,136 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
           ),
         ),
         const SizedBox(height: 16),
-        Glass(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              for (final (i, ch) in current.chapters.indexed)
-                if (ch.topics.isNotEmpty)
-                  _Chapter(
-                    // A new book opens fresh.
-                    key: ValueKey('${current.book}:$i'),
-                    book: current.book,
-                    index: i,
-                    chapter: ch,
-                    open: i == current.chapters.indexWhere((c) => c.videos > 0),
-                  ),
-            ],
+        if (current.byPaper)
+          PaperPickers(key: ValueKey(current.book), book: current)
+        else
+          Glass(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                for (final (i, ch) in current.chapters.indexed)
+                  if (ch.topics.isNotEmpty)
+                    _Chapter(
+                      // A new book opens fresh.
+                      key: ValueKey('${current.book}:$i'),
+                      book: current.book,
+                      index: i,
+                      chapter: ch,
+                      open:
+                          i == current.chapters.indexWhere((c) => c.videos > 0),
+                    ),
+              ],
+            ),
           ),
-        ),
       ],
     );
     return Bones(loading: loading, child: page);
+  }
+}
+
+/// A past papers book, as on the website (owner, 2026-12-22): one list picks
+/// the exam, the other its question with the topic's name beside the number.
+class PaperPickers extends StatefulWidget {
+  const PaperPickers({super.key, required this.book, this.onPlay});
+  final ClassifiedBook book;
+
+  /// Opens the chosen question's clip; [playClassified] unless a test asks.
+  final void Function(ClassifiedQuestion q, ClipPlace place)? onPlay;
+
+  @override
+  State<PaperPickers> createState() => _PaperPickersState();
+}
+
+class _PaperPickersState extends State<PaperPickers> {
+  int? _exam;
+  ClipPlace? _place;
+
+  void _play(ClipPlace place) {
+    setState(() => _place = place);
+    final q = widget.book.chapters[place.chapter].topics[place.topic]
+        .questions[place.question];
+    final open = widget.onPlay;
+    open != null ? open(q, place) : playClassified(context, q, place: place);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final exams = widget.book.chapters;
+    final exam = _exam == null ? null : exams[_exam!];
+    final place = _place;
+    TextStyle? tone(bool on) => on ? null : TextStyle(color: t.textDisabled);
+    return Glass(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<int>(
+            isExpanded: true,
+            initialValue: _exam,
+            decoration: const InputDecoration(labelText: 'Exam'),
+            items: [
+              for (final (i, e) in exams.indexed)
+                DropdownMenuItem(
+                  value: i,
+                  enabled: e.videos > 0,
+                  child: Text(
+                    e.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: tone(e.videos > 0),
+                  ),
+                ),
+            ],
+            onChanged: (v) => setState(() {
+              _exam = v;
+              _place = null;
+            }),
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<(int, int)>(
+            // A new exam starts with no question chosen.
+            key: ValueKey(_exam),
+            isExpanded: true,
+            initialValue: place == null ? null : (place.topic, place.question),
+            decoration: const InputDecoration(labelText: 'Question'),
+            items: exam == null
+                ? null
+                : [
+                    for (final (i, topic) in exam.topics.indexed)
+                      for (final (k, q) in topic.questions.indexed)
+                        DropdownMenuItem(
+                          value: (i, k),
+                          enabled: q.hasVideo,
+                          child: Text(
+                            'Q${q.n}  ${topic.name}'
+                            '${q.hasVideo ? '' : ' (no video yet)'}',
+                            overflow: TextOverflow.ellipsis,
+                            style: tone(q.hasVideo),
+                          ),
+                        ),
+                  ],
+            onChanged: (v) {
+              if (v == null) return;
+              _play(
+                ClipPlace(
+                  book: widget.book.book,
+                  chapter: _exam!,
+                  topic: v.$1,
+                  question: v.$2,
+                ),
+              );
+            },
+          ),
+          if (place != null) ...[
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => _play(place),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Watch the solution'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

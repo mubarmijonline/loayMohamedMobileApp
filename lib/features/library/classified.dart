@@ -82,6 +82,9 @@ class ClassifiedBook {
   /// Questions with a clip, as the server counts them.
   final int videos;
 
+  /// A past papers book: each chapter is one exam (the website's rule).
+  bool get byPaper => title.toLowerCase().contains('past papers');
+
   factory ClassifiedBook.fromJson(Map<String, dynamic> j) {
     final chapters = [
       for (final c in (j['chapters'] as List?) ?? const [])
