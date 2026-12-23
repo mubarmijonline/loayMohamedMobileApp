@@ -17,24 +17,28 @@ import '../providers.dart';
 import '../student_repository.dart';
 import 'fullscreen_turn.dart';
 import 'player_seek.dart';
+import 'qr_clip_player_screen.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
 import '../../core/design/brand_loader.dart';
 
 /// What the website's own player knows about a lesson and the app API does
 /// not: its course and topic (the cover) and, for a past paper video, where
-/// each question starts (`chapters`). From the website's embed through the
+/// each question starts (`chapters`) and the questions another recording
+/// solves (`elsewhere`). From the website's embed through the
 /// bridge; null when that fails, which only costs those extras.
 class LessonExtras {
   const LessonExtras({
     this.className,
     this.groupTitle,
     this.chapters = const [],
+    this.elsewhere = const [],
   });
 
   final String? className;
   final String? groupTitle;
   final List<VideoChapter> chapters;
+  final List<ElsewhereQuestion> elsewhere;
 
   static LessonExtras fromJson(Object? data) {
     final j = data is Map ? data : const {};
@@ -47,6 +51,7 @@ class LessonExtras {
       className: text(j['class_name']),
       groupTitle: text(j['group_title']),
       chapters: VideoChapter.listFrom(j['chapters']),
+      elsewhere: ElsewhereQuestion.listFrom(j['elsewhere']),
     );
   }
 }
@@ -796,6 +801,7 @@ class _LessonPanel extends StatelessWidget {
     final meta =
         [extras?.className, extras?.groupTitle].whereType<String>().join(' · ');
     final chapters = extras?.chapters ?? const <VideoChapter>[];
+    final elsewhere = extras?.elsewhere ?? const <ElsewhereQuestion>[];
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -840,9 +846,13 @@ class _LessonPanel extends StatelessWidget {
             const SizedBox(height: 6),
             Text(meta, style: TextStyle(color: t.textSecondary, fontSize: 14)),
           ],
-          if (chapters.isNotEmpty) ...[
+          if (chapters.isNotEmpty || elsewhere.isNotEmpty) ...[
             const SizedBox(height: 22),
-            QuestionJumps(chapters: chapters, handle: handle),
+            QuestionJumps(
+              chapters: chapters,
+              elsewhere: elsewhere,
+              handle: handle,
+            ),
           ],
         ],
       ),
@@ -851,15 +861,18 @@ class _LessonPanel extends StatelessWidget {
 }
 
 /// "Whole video", "Q1 0:00", "Q2 3:20" ...: tap to jump there and play; the
-/// question playing is lit.
+/// question playing is lit. A question another recording solves opens its own
+/// clip on top, this video paused.
 class QuestionJumps extends StatelessWidget {
   const QuestionJumps({
     super.key,
     required this.chapters,
     required this.handle,
+    this.elsewhere = const [],
   });
 
   final List<VideoChapter> chapters;
+  final List<ElsewhereQuestion> elsewhere;
   final PlayerHandle handle;
 
   static String _at(double seconds) {
@@ -878,6 +891,7 @@ class QuestionJumps extends StatelessWidget {
         Widget chip({
           required String label,
           String? time,
+          IconData? icon,
           required bool lit,
           required VoidCallback onTap,
           String? semantics,
@@ -901,6 +915,10 @@ class QuestionJumps extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (icon != null) ...[
+                            Icon(icon, size: 18, color: t.textSecondary),
+                            const SizedBox(width: 6),
+                          ],
                           Text(
                             label,
                             style: TextStyle(
@@ -929,40 +947,73 @@ class QuestionJumps extends StatelessWidget {
                 ),
               ),
             );
+        Widget heading(String text) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: t.text,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Questions in this video',
-              style: TextStyle(
-                color: t.text,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                chip(
-                  label: 'Whole video',
-                  lit: at < 0,
-                  onTap: () => handle.seekTo(Duration.zero),
-                ),
-                for (final (i, c) in chapters.indexed)
+            if (chapters.isNotEmpty) heading('Questions in this video'),
+            if (chapters.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
                   chip(
-                    label: c.label,
-                    time: _at(c.start),
-                    lit: i == at,
-                    semantics:
-                        '${c.label}${c.topic.isEmpty ? '' : ', ${c.topic}'}, at ${_at(c.start)}',
-                    onTap: () => handle.seekTo(
-                      Duration(milliseconds: (c.start * 1000).round()),
-                    ),
+                    label: 'Whole video',
+                    lit: at < 0,
+                    onTap: () => handle.seekTo(Duration.zero),
                   ),
-              ],
-            ),
+                  for (final (i, c) in chapters.indexed)
+                    chip(
+                      label: c.label,
+                      time: _at(c.start),
+                      lit: i == at,
+                      semantics:
+                          '${c.label}${c.topic.isEmpty ? '' : ', ${c.topic}'}, at ${_at(c.start)}',
+                      onTap: () => handle.seekTo(
+                        Duration(milliseconds: (c.start * 1000).round()),
+                      ),
+                    ),
+                ],
+              ),
+            if (elsewhere.isNotEmpty) ...[
+              if (chapters.isNotEmpty) const SizedBox(height: 22),
+              heading('Solved in another video'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final q in elsewhere)
+                    chip(
+                      label: q.label,
+                      icon: Icons.play_circle_outline_rounded,
+                      lit: false,
+                      semantics:
+                          '${q.label}${q.topic.isEmpty ? '' : ', ${q.topic}'}, opens another video',
+                      onTap: () {
+                        handle.pause();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => QrClipPlayerScreen(
+                              code: q.code,
+                              title: q.label,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
           ],
         );
       },

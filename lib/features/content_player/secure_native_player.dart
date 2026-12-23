@@ -318,7 +318,9 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     final play = (!_opened && !_coverUp) || _seeded;
     try {
       // A fresh R2 link that never opens has failed (R2 holding the line open).
-      await (link != null ? next.initialize().timeout(R2Playback.openLimit) : next.initialize());
+      await (link != null
+          ? next.initialize().timeout(R2Playback.openLimit)
+          : next.initialize());
       if (!mounted) {
         await next.dispose();
         return;
@@ -398,7 +400,8 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       final since = _bufferingSince ??= now;
       final fresh = _freshAt;
       if (now.difference(since) >= R2Playback.stallLimit &&
-          (fresh == null || now.difference(fresh) >= R2Playback.freshLinkEvery)) {
+          (fresh == null ||
+              now.difference(fresh) >= R2Playback.freshLinkEvery)) {
         _freshLink('stall');
         return true;
       }
@@ -1479,6 +1482,9 @@ class PlayerHandle extends ChangeNotifier {
 
   /// To [at], and playing.
   Future<void> seekTo(Duration at) async => _state?._jump(at);
+
+  /// Stops the picture and sound where they are, for another video on top.
+  Future<void> pause() async => _state?._controller?.pause();
 
   Future<void> setSpeed(double speed) async => _state?._setSpeed(speed);
 

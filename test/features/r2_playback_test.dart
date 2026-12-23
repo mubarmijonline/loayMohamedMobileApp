@@ -326,7 +326,9 @@ void main() {
     expect(last.headers['Authorization'], 'Bearer secret');
     expect(last.position, const Duration(minutes: 10));
     expect(
-      platform.players.values.where((p) => p.uri.startsWith('https://r2.test/')).length,
+      platform.players.values
+          .where((p) => p.uri.startsWith('https://r2.test/'))
+          .length,
       3,
       reason: 'the first link and two fresh ones before the proxy',
     );
@@ -408,6 +410,36 @@ void main() {
       expect(x.className, 'IGCSE A');
       expect(x.groupTitle, isNull);
       expect(x.chapters.single.label, 'Q1');
+      expect(x.elsewhere, isEmpty, reason: 'an older server says nothing');
+      final y = LessonExtras.fromJson({
+        'elsewhere': [
+          {'label': 'Q13', 'topic': 'Rates', 'code': '3060_s17_02_Q13'},
+          {'label': 'Q14'},
+        ],
+      });
+      expect(y.elsewhere.single.code, '3060_s17_02_Q13');
+    });
+
+    testWidgets(
+        'a question another recording solves is offered apart, '
+        'also when nothing can be jumped to', (tester) async {
+      final handle = PlayerHandle();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: QuestionJumps(
+              chapters: const [],
+              elsewhere: const [ElsewhereQuestion(label: 'Q13', code: 'X')],
+              handle: handle,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Solved in another video'), findsOneWidget);
+      expect(find.text('Q13'), findsOneWidget);
+      expect(find.text('Whole video'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      handle.dispose();
     });
 
     test('a QR clip reads the /q description and its R2 link', () {

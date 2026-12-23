@@ -101,3 +101,35 @@ class VideoChapter {
     return -1;
   }
 }
+
+/// A question this recording gets wrong or leaves unfinished and another
+/// recording solves (the embed's `elsewhere`, services/paper_videos.elsewhere):
+/// its own clip opens, there is nowhere to jump to in this video.
+class ElsewhereQuestion {
+  const ElsewhereQuestion({
+    required this.label,
+    required this.code,
+    this.topic = '',
+  });
+
+  final String label;
+
+  /// The QR clip that solves it (/q/<code>).
+  final String code;
+  final String topic;
+
+  static List<ElsewhereQuestion> listFrom(Object? raw) {
+    if (raw is! List) return const [];
+    return [
+      for (final q in raw)
+        if (q is Map &&
+            (q['label'] ?? '').toString().isNotEmpty &&
+            (q['code'] ?? '').toString().isNotEmpty)
+          ElsewhereQuestion(
+            label: q['label'].toString(),
+            code: q['code'].toString(),
+            topic: (q['topic'] ?? '').toString(),
+          ),
+    ];
+  }
+}
