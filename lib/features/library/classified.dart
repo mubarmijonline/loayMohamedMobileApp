@@ -9,10 +9,21 @@ import '../../core/network/web_api.dart';
 /// loaded. A clip plays by its code (`/api/v1/student/qr/<code>`), the same
 /// code printed as a QR in the book.
 class ClassifiedQuestion {
-  const ClassifiedQuestion({required this.n, this.source = '', this.code});
+  const ClassifiedQuestion({
+    required this.n,
+    this.source = '',
+    this.code,
+    this.page,
+  });
 
   /// The question's number as printed.
   final String n;
+
+  /// The printed page, only in a book without question numbers.
+  final int? page;
+
+  /// What a student looks for in the book: "Q7", or "Page 54".
+  String get label => page == null ? 'Q$n' : 'Page $page';
 
   /// The paper it came from ("4MA1/1H June 2019 Q7").
   final String source;
@@ -28,6 +39,7 @@ class ClassifiedQuestion {
       n: (j['n'] ?? '').toString(),
       source: (j['source'] ?? '').toString(),
       code: code == null || code.isEmpty ? null : code,
+      page: (j['page'] as num?)?.toInt(),
     );
   }
 }
@@ -56,6 +68,19 @@ class ClassifiedChapter {
 
   int get videos => topics.fold(0, (s, t) => s + t.videos);
 
+  /// "pages 2 to 12", in a book without question numbers; else empty.
+  String get pages {
+    final all = [
+      for (final t in topics)
+        for (final q in t.questions)
+          if (q.page != null) q.page!,
+    ]..sort();
+    if (all.isEmpty) return '';
+    return all.first == all.last
+        ? 'page ${all.first}'
+        : 'pages ${all.first} to ${all.last}';
+  }
+
   factory ClassifiedChapter.fromJson(Map<String, dynamic> j) =>
       ClassifiedChapter(
         name: (j['name'] ?? '').toString(),
@@ -73,6 +98,7 @@ class ClassifiedBook {
     required this.title,
     required this.chapters,
     required this.videos,
+    this.byPage = false,
   });
 
   final String book;
@@ -84,6 +110,10 @@ class ClassifiedBook {
 
   /// A past papers book: each chapter is one exam (the website's rule).
   bool get byPaper => title.toLowerCase().contains('past papers');
+
+  /// An old book that prints no question numbers: a question is picked by its
+  /// topic, then its printed page (the server says which books).
+  final bool byPage;
 
   factory ClassifiedBook.fromJson(Map<String, dynamic> j) {
     final chapters = [
@@ -98,6 +128,7 @@ class ClassifiedBook {
       videos: counted is num
           ? counted.toInt()
           : chapters.fold(0, (s, c) => s + c.videos),
+      byPage: j['by_page'] == true,
     );
   }
 }

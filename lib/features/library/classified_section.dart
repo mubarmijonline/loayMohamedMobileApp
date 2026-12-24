@@ -102,9 +102,12 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
               MutedText(
                 current.byPaper
                     ? 'Choose an exam and a question to watch its solution.'
-                    : 'Choose a topic and a question from your classified '
-                        'book to watch its solution, or scan the QR code next '
-                        'to it.',
+                    : current.byPage
+                        ? 'Choose a topic and the page of your classified '
+                            'book to watch the solution.'
+                        : 'Choose a topic and a question from your classified '
+                            'book to watch its solution, or scan the QR code '
+                            'next to it.',
                 maxLines: 3,
               ),
               if (books.length > 1) ...[
@@ -133,7 +136,7 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
           ),
         ),
         const SizedBox(height: 16),
-        if (current.byPaper)
+        if (current.byPaper || current.byPage)
           PaperPickers(key: ValueKey(current.book), book: current)
         else
           Glass(
@@ -162,6 +165,8 @@ class _ClassifiedSectionState extends ConsumerState<ClassifiedSection> {
 
 /// A past papers book, as on the website (owner, 2026-12-22): one list picks
 /// the exam, the other its question with the topic's name beside the number.
+/// An old book without question numbers (owner, 2026-12-24): one list picks
+/// the topic with its pages, the other the page with the question's source.
 class PaperPickers extends StatefulWidget {
   const PaperPickers({super.key, required this.book, this.onPlay});
   final ClassifiedBook book;
@@ -189,6 +194,7 @@ class _PaperPickersState extends State<PaperPickers> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final exams = widget.book.chapters;
+    final byPage = widget.book.byPage;
     final exam = _exam == null ? null : exams[_exam!];
     final place = _place;
     TextStyle? tone(bool on) => on ? null : TextStyle(color: t.textDisabled);
@@ -199,14 +205,14 @@ class _PaperPickersState extends State<PaperPickers> {
           DropdownButtonFormField<int>(
             isExpanded: true,
             initialValue: _exam,
-            decoration: const InputDecoration(labelText: 'Exam'),
+            decoration: InputDecoration(labelText: byPage ? 'Topic' : 'Exam'),
             items: [
               for (final (i, e) in exams.indexed)
                 DropdownMenuItem(
                   value: i,
                   enabled: e.videos > 0,
                   child: Text(
-                    e.name,
+                    byPage ? '${e.name}, ${e.pages}' : e.name,
                     overflow: TextOverflow.ellipsis,
                     style: tone(e.videos > 0),
                   ),
@@ -223,7 +229,8 @@ class _PaperPickersState extends State<PaperPickers> {
             key: ValueKey(_exam),
             isExpanded: true,
             initialValue: place == null ? null : (place.topic, place.question),
-            decoration: const InputDecoration(labelText: 'Question'),
+            decoration:
+                InputDecoration(labelText: byPage ? 'Page' : 'Question'),
             items: exam == null
                 ? null
                 : [
@@ -233,7 +240,7 @@ class _PaperPickersState extends State<PaperPickers> {
                           value: (i, k),
                           enabled: q.hasVideo,
                           child: Text(
-                            'Q${q.n}  ${topic.name}'
+                            '${q.label}  ${byPage ? q.source : topic.name}'
                             '${q.hasVideo ? '' : ' (no video yet)'}',
                             overflow: TextOverflow.ellipsis,
                             style: tone(q.hasVideo),

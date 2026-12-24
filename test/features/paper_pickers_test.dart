@@ -87,4 +87,61 @@ void main() {
     });
     expect(find.text('Watch the solution'), findsOneWidget);
   });
+
+  testWidgets('a book without question numbers: the topic, then its page',
+      (tester) async {
+    final old = ClassifiedBook.fromJson({
+      'book': 'a2-camb-pure-2',
+      'title': 'A2 Cambridge Classified Pure Part 2',
+      'by_page': true,
+      'chapters': [
+        {
+          'name': 'Integration',
+          'topics': [
+            {
+              'name': 'Integration',
+              'questions': [
+                {
+                  'n': '7, page 40',
+                  'page': 40,
+                  'source': '9709/31/O/N/16 Q7',
+                  'code': 'C3',
+                },
+                {
+                  'n': '6, page 41',
+                  'page': 41,
+                  'source': '9709/33/O/N/16 Q6',
+                  'code': null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(old.byPage, isTrue);
+    expect(book.byPage, isFalse);
+    ClassifiedQuestion? played;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: PaperPickers(book: old, onPlay: (q, _) => played = q),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Topic'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Integration, pages 40 to 41').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Page'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Page 41  9709/33/O/N/16 Q6 (no video yet)'),
+      findsWidgets,
+    );
+    await tester.tap(find.text('Page 40  9709/31/O/N/16 Q7').last);
+    await tester.pumpAndSettle();
+    expect(played?.code, 'C3');
+  });
 }
