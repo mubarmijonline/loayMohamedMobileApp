@@ -11,6 +11,7 @@ import '../../core/design/tokens.dart';
 import '../../core/error/failures.dart';
 import '../content_player/content_player_screen.dart';
 import '../providers.dart' show contentThumbnailProvider;
+import 'find_question.dart';
 import 'library_models.dart';
 import 'library_repository.dart';
 import '../../core/design/near_screen.dart';
@@ -60,14 +61,18 @@ class PastPaperVideosScreen extends ConsumerWidget {
 
 /// Pull to refresh for any page showing past paper videos.
 Future<void> refreshPastPapers(WidgetRef ref) async {
-  ref.invalidate(pastPaperVideosProvider);
+  ref
+    ..invalidate(pastPaperVideosProvider)
+    ..invalidate(paperFinderOpenProvider);
   await ref
       .read(pastPaperVideosProvider.future)
       .catchError((_) => <LibraryVideo>[]);
 }
 
 /// The past paper videos on their own, for a page, a course tab or the
-/// Library: their progress, a filter, search, and the list.
+/// Library: their progress, a filter, search, and the list. With "Find a
+/// question" open to the student it is a second tab here, or all there is
+/// when their classes have no recordings (website milestone 102).
 class PastPapersSection extends ConsumerStatefulWidget {
   const PastPapersSection({super.key, this.classId});
 
@@ -82,6 +87,7 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
   final _search = TextEditingController();
   String _q = '';
   _Filter _filter = _Filter.all;
+  bool _finding = false;
 
   @override
   void dispose() {
@@ -117,7 +123,23 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(pastPaperVideosProvider);
-    final loading = async.isLoading && !async.hasValue;
+    // One course's tab lists that course's recordings only.
+    final finder = widget.classId == null
+        ? ref.watch(paperFinderProvider)
+        : const AsyncData(<FoundLevel>[]);
+    final levels = finder.valueOrNull ?? const <FoundLevel>[];
+    final none = async.valueOrNull?.isEmpty ?? async.hasError;
+    final loading = (async.isLoading && !async.hasValue) ||
+        (none && finder.isLoading && !finder.hasValue);
+    if (levels.isNotEmpty && !loading && (none || _finding)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!none) ...[_tabs(), const SizedBox(height: 16)],
+          FindQuestionSection(levels: levels),
+        ],
+      );
+    }
     final all = loading
         ? Samples.papers
         : (async.valueOrNull ?? const <LibraryVideo>[])
@@ -171,6 +193,7 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
     final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (levels.isNotEmpty) ...[_tabs(), const SizedBox(height: 16)],
         if (all.isNotEmpty) ...[
           _Progress(all: all),
           const SizedBox(height: 16),
@@ -213,6 +236,16 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
     );
     return Bones(loading: loading, child: page);
   }
+
+  Widget _tabs() => SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: false, label: Text('Videos')),
+          ButtonSegment(value: true, label: Text('Find a question')),
+        ],
+        selected: {_finding},
+        onSelectionChanged: (s) => setState(() => _finding = s.first),
+      );
 }
 
 /// Their own completion, apart from the lessons' (milestone 61): how much of

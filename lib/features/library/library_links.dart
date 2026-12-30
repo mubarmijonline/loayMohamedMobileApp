@@ -6,6 +6,7 @@ import '../../core/design/layout.dart';
 import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../_shared/samples.dart';
+import 'find_question.dart';
 import 'library_models.dart';
 import 'library_repository.dart';
 
@@ -40,7 +41,11 @@ class LibraryLinks extends ConsumerWidget {
         : (videosAsync.valueOrNull ?? const <LibraryVideo>[])
             .where((v) => mine(v.item.classId))
             .toList();
-    if (pdfs == 0 && videos.isEmpty) return const SizedBox.shrink();
+    // "Find a question" opens the page to a student with no recordings too.
+    final finder = classId == null &&
+        (ref.watch(paperFinderOpenProvider).valueOrNull ?? false);
+    final papers = videos.isNotEmpty || finder;
+    if (pdfs == 0 && !papers) return const SizedBox.shrink();
     final watched = videos.where((v) => v.isWatched).length;
     final query = classId == null ? '' : '?class=$classId';
 
@@ -92,13 +97,15 @@ class LibraryLinks extends ConsumerWidget {
                 detail: '$pdfs ${pdfs == 1 ? 'handout' : 'handouts'}',
                 route: '/pdfs',
               ),
-            if (pdfs > 0 && videos.isNotEmpty) Divider(color: t.border),
-            if (videos.isNotEmpty)
+            if (pdfs > 0 && papers) Divider(color: t.border),
+            if (papers)
               link(
                 icon: Icons.history_edu_rounded,
                 tone: t.warning,
                 title: 'Past paper videos',
-                detail: '$watched of ${videos.length} watched',
+                detail: videos.isEmpty
+                    ? 'Find a question'
+                    : '$watched of ${videos.length} watched',
                 route: '/past-papers',
               ),
           ],

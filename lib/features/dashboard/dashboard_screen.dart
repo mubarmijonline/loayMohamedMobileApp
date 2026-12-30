@@ -16,6 +16,7 @@ import '../notifications/notifications_controller.dart';
 import '../providers.dart';
 import '../subjects/web_courses.dart';
 import '../attendance/checkin_banner.dart';
+import '../library/find_question.dart';
 import '../library/library_links.dart';
 import '../library/library_repository.dart';
 
@@ -76,7 +77,8 @@ class DashboardScreen extends ConsumerWidget {
         ..invalidate(studentClassesProvider)
         ..invalidate(assignmentsProvider(null))
         ..invalidate(sessionPdfsProvider)
-        ..invalidate(pastPaperVideosProvider);
+        ..invalidate(pastPaperVideosProvider)
+        ..invalidate(paperFinderOpenProvider);
       await Future.wait([
         ref
             .read(studentClassesProvider.future)
@@ -126,7 +128,12 @@ class DashboardScreen extends ConsumerWidget {
         exam: marked.isEmpty ? 0 : (marked.first.gradeLetter == null ? 1 : 2),
         work: upcoming.length,
         library:
-            (pdfs.value!.isEmpty ? 0 : 1) + (papers.value!.isEmpty ? 0 : 1),
+            (pdfs.value!.isEmpty ? 0 : 1) +
+                (papers.value!.isEmpty &&
+                        !(ref.watch(paperFinderOpenProvider).valueOrNull ??
+                            false)
+                    ? 0
+                    : 1),
         notifications: notices.length,
       ).toString();
       if (now != kv.getString(shapeKey)) kv.setString(shapeKey, now);

@@ -80,12 +80,17 @@ class ContentPlayerScreen extends ConsumerStatefulWidget {
     required this.subjectId,
     this.lessonId,
     this.title,
+    this.startAt,
   });
 
   final String contentId;
   final String subjectId;
   final String? lessonId;
   final String? title;
+
+  /// Opens at this second instead of where the student stopped ("Find a
+  /// question" opens a recording at its question).
+  final int? startAt;
 
   @override
   ConsumerState<ContentPlayerScreen> createState() =>
@@ -414,10 +419,13 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
                   final resume = ref
                       .watch(contentResumeProvider(widget.contentId))
                       .valueOrNull;
-                  final resumeFrom = math.max(
-                    resume?.resumeFromSeconds ?? 0,
-                    _readLocalResume(),
-                  );
+                  final startAt = widget.startAt;
+                  final resumeFrom = startAt != null
+                      ? (_positionSeconds > 0 ? _positionSeconds : startAt)
+                      : math.max(
+                          resume?.resumeFromSeconds ?? 0,
+                          _readLocalResume(),
+                        );
 
                   // Tag any capture event with the lesson being watched, so a
                   // queued screenshot is attributable to content rather than

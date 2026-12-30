@@ -14,6 +14,7 @@ import '../providers.dart';
 import '../videos/content_library.dart';
 import 'classified.dart';
 import 'classified_section.dart';
+import 'find_question.dart';
 import 'library_repository.dart';
 import 'past_papers_screen.dart';
 import 'session_pdfs_screen.dart';
@@ -59,6 +60,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         .fold<int>(0, (s, sec) => s + sec.videoCount);
     final papers =
         (ref.watch(pastPaperVideosProvider).valueOrNull ?? const []).length;
+    final finder = ref.watch(paperFinderOpenProvider).valueOrNull ?? false;
     final pdfs =
         (ref.watch(sessionPdfsProvider).valueOrNull ?? const []).length;
     final classified =
@@ -66,12 +68,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final classifiedCount =
         classified.books.fold<int>(0, (s, b) => s + b.videos);
 
-    // Until all four have answered, the row is drawn with all its tabs.
+    // Until all five have answered, the row is drawn with all its tabs.
     final loading = [
       ref.watch(contentSectionsProvider),
       ref.watch(pastPaperVideosProvider),
       ref.watch(sessionPdfsProvider),
       ref.watch(classifiedProvider),
+      ref.watch(paperFinderOpenProvider),
     ].any((a) => a.isLoading && !a.hasValue && !a.hasError);
 
     final parts = <(LibraryPart, String, IconData, int)>[
@@ -81,7 +84,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         Icons.play_circle_outline_rounded,
         lessons
       ),
-      if (loading || papers > 0)
+      if (loading || papers > 0 || finder)
         (
           LibraryPart.pastPapers,
           'Past papers',

@@ -7,3 +7,10 @@
 **Acceptance.** test/features/library_models_test.dart. Previews in test/preview/areas/. `flutter analyze` no issues; `flutter test` passes.
 
 **Status.** Built 2026-12-11 on `feat/website-parity`, against a pretend server; not yet tried against the live server or on a device.
+
+## Find a question (2026-12-30, website milestone 102)
+
+Past Paper Videos has a second tab, "Find a question": course (only when there are several), session, paper, question with its topic, then the solution opens. A solution in several
+videos lists its parts; class recordings of the same question open at the question. The website decides who gets it (`dashboard/summary` `paper_finder`, then
+`past-papers/find`): one switch per level, off until the owner turns it on. With no recordings in the student's classes the page shows this tab alone.
+Code `lib/features/library/find_question.dart`, test `test/features/find_question_test.dart`. In the next build.

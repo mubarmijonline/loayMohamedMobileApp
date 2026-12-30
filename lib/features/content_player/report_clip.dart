@@ -18,6 +18,13 @@ class ClipPlace {
     required this.question,
   });
 
+  /// "Find a question" (website milestone 102): no book, only the clip.
+  const ClipPlace.finder()
+      : book = 'finder',
+        chapter = 0,
+        topic = 0,
+        question = 0;
+
   final String book;
   final int chapter;
   final int topic;
@@ -25,9 +32,11 @@ class ClipPlace {
 
   Map<String, dynamic> toJson() => {
         'book': book,
-        'chapter': chapter,
-        'topic': topic,
-        'question': question,
+        if (book != 'finder') ...{
+          'chapter': chapter,
+          'topic': topic,
+          'question': question,
+        },
       };
 }
 

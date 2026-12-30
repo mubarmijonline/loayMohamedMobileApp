@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:loay_mohamed_elearning/app/app_shell.dart';
 import 'package:loay_mohamed_elearning/features/library/classified_section.dart';
+import 'package:loay_mohamed_elearning/features/library/find_question.dart';
 import 'package:loay_mohamed_elearning/features/library/past_papers_screen.dart';
 import 'package:loay_mohamed_elearning/features/library/session_pdfs_screen.dart';
 import 'package:loay_mohamed_elearning/features/notifications/notifications_screen.dart';
@@ -133,7 +134,38 @@ final libraryClassified = {
   'watermark': 'Sara Ahmed · +201000000000',
 };
 
+/// "Find a question", as `/api/student/past-papers/find` sends it.
+final libraryFinder = {
+  'levels': [
+    {
+      'level': 'as-edexcel',
+      'title': 'AS Edexcel',
+      'papers': [
+        {
+          'session': 'January 2024',
+          'paper': 'P1 (WMA11/01)',
+          'questions': [
+            {
+              'n': 4,
+              'topic': 'Quadratics',
+              'clips': [
+                {'code': 'B1', 'parts': 'Part (a)'},
+                {'code': 'B2', 'parts': 'Part (b)'},
+              ],
+              'recordings': [
+                {'content_id': 'pp2', 'start': 372, 'title': 'P1 January 2024'},
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 Object? libraryWeb(String sub, Map<String, dynamic> q) {
+  if (sub == 'dashboard/summary') return {'paper_finder': true};
+  if (sub == 'past-papers/find') return libraryFinder;
   if (sub == 'classified') return libraryClassified;
   if (sub == 'session-pdfs') return libraryPdfs;
   if (sub == 'content' && q['kind'] == 'past_paper') return libraryPastPapers;
@@ -143,6 +175,16 @@ Object? libraryWeb(String sub, Map<String, dynamic> q) {
 final libraryScreens = <String, Widget Function()>{
   'pdfs': () => const SessionPdfsScreen(),
   'past-papers': () => const PastPaperVideosScreen(),
+  'find-question': () => Scaffold(
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: FindQuestionSection(
+              levels: FoundLevel.listFrom(libraryFinder),
+            ),
+          ),
+        ),
+      ),
   'library': () => const AppShell(initialIndex: 3),
   'classified': () => const ClassifiedScreen(),
   'notifications': () => const _Pushed(NotificationsScreen()),
