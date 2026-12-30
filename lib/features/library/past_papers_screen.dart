@@ -241,7 +241,7 @@ class _PastPapersSectionState extends ConsumerState<PastPapersSection> {
         showSelectedIcon: false,
         segments: const [
           ButtonSegment(value: false, label: Text('Videos')),
-          ButtonSegment(value: true, label: Text('Find a question')),
+          ButtonSegment(value: true, label: Text('Past paper question')),
         ],
         selected: {_finding},
         onSelectionChanged: (s) => setState(() => _finding = s.first),

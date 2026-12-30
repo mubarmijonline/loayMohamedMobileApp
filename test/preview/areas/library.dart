@@ -134,7 +134,7 @@ final libraryClassified = {
   'watermark': 'Sara Ahmed · +201000000000',
 };
 
-/// "Find a question", as `/api/student/past-papers/find` sends it.
+/// "Past paper question", as `/api/student/past-papers/find` sends it.
 final libraryFinder = {
   'levels': [
     {

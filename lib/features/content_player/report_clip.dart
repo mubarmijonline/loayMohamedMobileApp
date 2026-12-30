@@ -18,7 +18,7 @@ class ClipPlace {
     required this.question,
   });
 
-  /// "Find a question" (website milestone 102): no book, only the clip.
+  /// "Past paper question" (website milestone 102): no book, only the clip.
   const ClipPlace.finder()
       : book = 'finder',
         chapter = 0,

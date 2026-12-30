@@ -8,7 +8,7 @@ import '../content_player/content_player_screen.dart';
 import '../content_player/qr_clip_player_screen.dart';
 import '../content_player/report_clip.dart';
 
-/// "Find a question" (website milestone 102): the exact paper and question,
+/// "Past paper question" (website milestone 102): the exact paper and question,
 /// its solution and the class recordings it is solved in. The website's
 /// `/api/student/past-papers/find` decides what a student gets.
 class FoundClip {

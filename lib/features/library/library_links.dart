@@ -41,7 +41,7 @@ class LibraryLinks extends ConsumerWidget {
         : (videosAsync.valueOrNull ?? const <LibraryVideo>[])
             .where((v) => mine(v.item.classId))
             .toList();
-    // "Find a question" opens the page to a student with no recordings too.
+    // "Past paper question" opens the page to a student with no recordings too.
     final finder = classId == null &&
         (ref.watch(paperFinderOpenProvider).valueOrNull ?? false);
     final papers = videos.isNotEmpty || finder;
@@ -104,7 +104,7 @@ class LibraryLinks extends ConsumerWidget {
                 tone: t.warning,
                 title: 'Past paper videos',
                 detail: videos.isEmpty
-                    ? 'Find a question'
+                    ? 'Past paper question'
                     : '$watched of ${videos.length} watched',
                 route: '/past-papers',
               ),
