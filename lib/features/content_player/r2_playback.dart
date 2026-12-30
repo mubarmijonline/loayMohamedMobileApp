@@ -28,6 +28,30 @@ class R2Playback {
   /// A fresh link whose player has not opened after this long has failed.
   static const openLimit = Duration(seconds: 40);
 
+  /// Set (KvCache) once this phone has shown it cannot decode a full-size
+  /// recording (2736x1824 to 2880x1920): lessons and clips then start on the
+  /// phone copy. Same name as the website's, for the same meaning.
+  static const phoneCopyKey = 'lm.video.needsPhoneCopy';
+
+  /// Whether the player failed because the phone cannot decode the picture,
+  /// not because the video did not arrive (ExoPlayer: "MediaCodecVideoRenderer
+  /// error ... format_supported=NO_EXCEEDS_CAPABILITIES", against "Source
+  /// error"). Until 2026-12-30 this was taken for a failed R2 link: the app
+  /// asked our server for the same file, which could not open either.
+  static bool cannotDecode(Object? error) =>
+      '$error'.contains('MediaCodecVideoRenderer');
+
+  /// The phone itself says this picture is more than it can decode, so the
+  /// next video will fail the same way: worth remembering. Without it the
+  /// decoder may only have been busy (another app, a call).
+  static bool neverDecodes(Object? error) =>
+      '$error'.contains('format_supported=NO');
+
+  /// [url] for the copy every phone can open.
+  static Uri phoneCopy(Uri url) => url.replace(
+        queryParameters: {...url.queryParameters, 'quality': 'phone'},
+      );
+
   static bool needsRefresh(DateTime expiresAt, DateTime now) =>
       !now.isBefore(expiresAt.subtract(refreshMargin));
 

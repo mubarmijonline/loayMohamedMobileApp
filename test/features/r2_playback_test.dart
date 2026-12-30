@@ -36,6 +36,14 @@ class _FakePlatform extends VideoPlayerPlatform {
   final players = <int, _Player>{};
   final Set<String> refuse = {};
 
+  /// Videos this phone cannot decode: ExoPlayer's own words for it.
+  final Set<String> tooBig = {};
+  static const decoderError =
+      'Video player had error androidx.media3.exoplayer.ExoPlaybackException: '
+      'MediaCodecVideoRenderer error, index=0, format=Format(1, null, null, '
+      'video/avc, avc1.640033, 1500000, null, [2736, 1824, 25.0, null], '
+      '[-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES';
+
   @override
   Future<void> init() async {}
 
@@ -49,7 +57,11 @@ class _FakePlatform extends VideoPlayerPlatform {
     players[id] = p;
     // After the controller has subscribed, as a real platform would.
     Timer(const Duration(milliseconds: 10), () {
-      if (refuse.any(p.uri.startsWith)) {
+      if (tooBig.any(p.uri.startsWith)) {
+        p.events.addError(
+          PlatformException(code: 'VideoError', message: decoderError),
+        );
+      } else if (refuse.any(p.uri.startsWith)) {
         p.events.addError(
           PlatformException(code: 'VideoError', message: 'HTTP 403'),
         );
@@ -129,6 +141,10 @@ void main() {
     double speed = 1,
     PlayerCover? cover,
     PlayerHandle? handle,
+    Future<VideoLink?> Function()? phoneLinkSource,
+    bool phoneCopy = false,
+    VoidCallback? onPhoneCopy,
+    Future<String?> Function()? freshAuth,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -139,6 +155,10 @@ void main() {
           screenGuard: ScreenGuard(),
           startAtSeconds: startAt,
           linkSource: linkSource,
+          phoneLinkSource: phoneLinkSource,
+          phoneCopy: phoneCopy,
+          onPhoneCopy: onPhoneCopy,
+          freshAuth: freshAuth,
           initialSpeed: speed,
           cover: cover,
           handle: handle,
@@ -363,6 +383,150 @@ void main() {
       1,
       reason: 'no R2 link, nothing to fall back from',
     );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 2026-12-30: 14 students' phones could not decode a full-size recording.
+  // The app took that for a failed R2 link and asked our server for the same
+  // file, which could not open either.
+  group('a phone that cannot decode the full size', () {
+    VideoLink link(String url) => VideoLink(
+          url: url,
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        );
+
+    test('is told from a link or a line that failed', () {
+      final decoder = PlatformException(
+        code: 'VideoError',
+        message: _FakePlatform.decoderError,
+      );
+      const source =
+          'Video player had error androidx.media3.exoplayer.ExoPlaybackException: '
+          'Source error';
+      const busy =
+          'MediaCodecVideoRenderer error, index=0, format_supported=YES';
+      expect(R2Playback.cannotDecode(decoder), isTrue);
+      expect(R2Playback.neverDecodes(decoder), isTrue);
+      expect(R2Playback.cannotDecode(busy), isTrue);
+      expect(R2Playback.neverDecodes(busy), isFalse);
+      expect(R2Playback.cannotDecode(source), isFalse);
+      expect(R2Playback.cannotDecode(null), isFalse);
+    });
+
+    testWidgets('gets the phone copy from R2, and is remembered',
+        (tester) async {
+      platform.tooBig.add('https://r2.test/full.mp4');
+      var remembered = 0;
+      await pumpPlayer(
+        tester,
+        () async => link('https://r2.test/full.mp4?sig=1'),
+        phoneLinkSource: () async => link('https://r2.test/phone.mp4?sig=1'),
+        onPhoneCopy: () => remembered++,
+        startAt: 120,
+      );
+      await settle(tester);
+      expect(
+        platform.players.values.map((p) => p.uri),
+        ['https://r2.test/full.mp4?sig=1', 'https://r2.test/phone.mp4?sig=1'],
+        reason: 'straight to the copy, our server is never asked',
+      );
+      expect(platform.players[2]!.position, const Duration(seconds: 120));
+      expect(platform.players[2]!.playing, isTrue);
+      expect(platform.players[2]!.headers, isEmpty);
+      expect(remembered, 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('starts on the copy the next time', (tester) async {
+      await pumpPlayer(
+        tester,
+        () async => link('https://r2.test/full.mp4?sig=1'),
+        phoneLinkSource: () async => link('https://r2.test/phone.mp4?sig=1'),
+        phoneCopy: true,
+      );
+      await settle(tester);
+      expect(platform.players.length, 1);
+      expect(platform.players[1]!.uri, 'https://r2.test/phone.mp4?sig=1');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('that stops mid-lesson carries on at the same place',
+        (tester) async {
+      var remembered = 0;
+      await pumpPlayer(
+        tester,
+        () async => link('https://r2.test/full.mp4?sig=1'),
+        phoneLinkSource: () async => link('https://r2.test/phone.mp4?sig=1'),
+        onPhoneCopy: () => remembered++,
+      );
+      await settle(tester);
+      platform.players[1]!.position = const Duration(minutes: 10);
+      await tester.pump(const Duration(milliseconds: 600));
+      platform.players[1]!.events.addError(
+        PlatformException(
+          code: 'VideoError',
+          message: 'MediaCodecVideoRenderer error, format_supported=YES',
+        ),
+      );
+      await settle(tester);
+      expect(platform.players[2]!.uri, 'https://r2.test/phone.mp4?sig=1');
+      expect(platform.players[2]!.position, const Duration(minutes: 10));
+      expect(remembered, 0, reason: 'the decoder may only have been busy');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('is told to wait while its copy is being made', (tester) async {
+      platform.tooBig.add('https://r2.test/full.mp4');
+      platform.refuse.add(_proxy); // 503 until the copy is there
+      await pumpPlayer(
+        tester,
+        () async => link('https://r2.test/full.mp4?sig=1'),
+        phoneLinkSource: () async => null,
+      );
+      await settle(tester);
+      final last = Uri.parse(platform.players[2]!.uri);
+      expect(last.queryParameters, {'quality': 'phone'});
+      expect(platform.players.length, 2);
+      expect(find.textContaining('prepared for your phone'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('gets the copy from our server when R2 is off', (tester) async {
+      platform.tooBig.add(_proxy);
+      await pumpPlayer(
+        tester,
+        () async => null,
+        phoneLinkSource: () async => link('https://r2.test/phone.mp4?sig=1'),
+      );
+      await settle(tester);
+      expect(platform.players[2]!.uri, 'https://r2.test/phone.mp4?sig=1');
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  testWidgets(
+      'the fallback logs in as the student is now, and stops when that fails',
+      (tester) async {
+    // 2026-12-24: the token had run out during the lesson, and the player asked
+    // our server 106 times in four minutes with the old one.
+    platform.refuse.addAll(['https://r2.test/', _proxy]);
+    await pumpPlayer(
+      tester,
+      () async => VideoLink(
+        url: 'https://r2.test/a.mp4?sig=1',
+        expiresAt: DateTime.now().add(const Duration(minutes: 1)),
+      ),
+      freshAuth: () async => 'Bearer renewed',
+    );
+    await settle(tester);
+    final last = platform.players[platform.players.length]!;
+    expect(Uri.parse(last.uri).path, Uri.parse(_proxy).path);
+    expect(last.headers['Authorization'], 'Bearer renewed');
+    expect(find.text('This video could not be played.'), findsOneWidget);
+    final opened = platform.players.length;
+    await tester.pump(const Duration(minutes: 2));
+    await settle(tester);
+    expect(platform.players.length, opened, reason: 'the student decides');
     await tester.pumpWidget(const SizedBox());
   });
 

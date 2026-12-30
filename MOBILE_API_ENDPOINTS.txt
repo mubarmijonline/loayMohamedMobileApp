@@ -71,7 +71,47 @@ GET    /api/v1/student/content/<content_id>
   Auth.  200: { _id, title, type, description, duration_seconds, embed_url }
 
 GET    /api/v1/student/content/<content_id>/embed
-  Auth.  200: { embed_url, duration_seconds }
+  Auth.  200: { embed_url, stream_url, provider, duration_seconds, ...,
+                phone_stream_url, original_width, original_height }
+
+  PHONE COPY (added 2026-09-30). Every lesson is a tablet recording, 2736x1824
+  or 2880x1920 H.264 level 5.1. Many Android phones cannot decode that: the
+  player gets the duration and never shows a picture. Each video also has a
+  1080p copy (1620x1080, H.264 High level 4.1), made in the background.
+    phone_stream_url   null until the copy exists; otherwise stream_url with
+                       ?quality=phone. Same auth, same Range support.
+    original_width/height  the original's size, for the check below.
+  Full quality is the default and must stay so. Play stream_url first, and use
+  phone_stream_url only when:
+    - the device's decoder cannot handle original_width x original_height
+      (Android: MediaCodecList / VideoCapabilities.isSizeSupported for
+      "video/avc"; the video_player plugin's ExoPlayer reports the same as a
+      decoder initialisation error), or
+    - playback of stream_url fails with a decoder error (not a network error).
+  Remember the answer on the device so the next lesson starts on the copy.
+  The student web portal does exactly this; see frontend/student-portal/src/
+  pages/Watch.tsx (chooseSource, and the player's onError).
+
+GET    /api/v1/student/content/<content_id>/video-link
+  Auth.  200: { url, expires_in }
+  A signed link to play WITHOUT the Authorization header, or url null: then play
+  stream_url (this server, header required). ?quality=phone: the link of the
+  phone copy. A link plays until it expires; ask for a new one before that.
+  When the link fails, ask for a fresh one; after three failures play
+  stream_url with ?proxy=1&why=<reason>. Never send a decoder error there: the
+  same file cannot open either. Ask for ?quality=phone.
+
+  "BEING PREPARED" (added 2026-12-30). 503, code being_prepared, message for
+  the student: this phone needs the phone copy and it is not made yet (a few
+  minutes for a clip). Answered by /embed and by /student/qr/<code>; the
+  players' own URLs answer the same words as plain text, with Retry-After.
+  A phone counts as needing the copy when the app asks for quality=phone, or
+  for 90 days after an app up to 1.1.6 reported why=e_init on a full-size
+  video from it (services/video_renditions.py, "phones that cannot play").
+
+GET    /api/v1/student/qr/<code>
+  Auth.  200: { code, title, question, url, expires_in, stream }
+  A question clip. url and stream as in video-link above, ?quality=phone too.
 
 GET    /api/v1/student/content/<content_id>/resume
   Auth.  200: { resume_from, total_watched, completion_percent }
@@ -125,6 +165,72 @@ POST   /api/v1/student/assignments/<assignment_id>/submit
   200: { updated: true }     (resubmission)
   Errors: 400 invalid_assignment, 400 invalid_answers, 400 empty_submission,
           403 forbidden, 404 not_found, 409 already_graded
+
+  NOTE: for FILES, use the resumable upload below instead. Sent as one request,
+  a submission is lost whenever the phone's connection drops before the last
+  byte (screen locks, app goes to the background, signal changes) - on the web
+  portal that was 1 attempt in 7 - and nothing is saved. Keep /submit for
+  text-only and quiz-answer submissions (encoding B).
+
+--------------------------------------------------------------------------------
+RESUMABLE FILE SUBMISSION  (added 2026-09-29 - use this for any attachment)
+--------------------------------------------------------------------------------
+The file goes up in pieces of 1 MB. The server confirms each piece and says how
+many bytes it holds, so after a dropped connection the app carries on from
+there instead of starting again. Nothing replaces the student's existing
+submission until every byte has arrived and /finish has run.
+
+POST   /api/v1/student/assignments/<id>/uploads
+  Auth.  Body (JSON):
+    { "files": [ { "name": "page scans.pdf", "size": 2481930, "type": "application/pdf" }, ... ] }
+      size  = exact byte length of each file (required, > 0)
+      type  = MIME type if known (the server reads the real type from the bytes)
+      Up to 30 files; all files together must be under 100 MB.
+      Photos / Word / several files are merged into one PDF on the server,
+      exactly as with /submit.
+  200: { upload_id: "32 hex chars", chunk_bytes: 1048576 }
+  Errors: 400 invalid_upload (message says why, fit to show the student),
+          403 forbidden, 404 not_found, 409 already_graded
+  Starting a new upload discards any earlier unfinished one for the same
+  assignment. Unfinished uploads are deleted after 24 hours.
+
+PUT    /api/v1/student/assignments/<id>/uploads/<upload_id>/files/<index>?offset=<n>
+  Auth.  Body: the raw bytes of file <index> (0-based, order as sent to /uploads)
+         from byte <n>, at most chunk_bytes long (hard limit 2 MB).
+         Content-Type: application/octet-stream
+  200: { received: <bytes the server now holds for this file>, size, resync: false }
+  409: { received, size, resync: true }       <- success envelope, NOT an error:
+       the server holds a different amount than <n> (a piece whose answer was
+       lost and is being re-sent, or pieces missing). Continue from `received`.
+       Nothing was written.
+  Errors: 400 invalid_upload (unknown upload, piece too large, more bytes than
+          declared) - start again with POST /uploads.
+
+  Client loop, per file:
+      offset = 0
+      while offset < size:
+          send bytes [offset, offset + chunk_bytes)
+          on 200 or 409:  offset = data.received ; failures = 0
+          on network error / timeout / 5xx:
+              wait 1s, 2s, 4s, 8s, 15s (cap), retry the SAME offset
+              after ~6 failures in a row, stop and tell the student
+      (Keep upload_id and each file's offset if the student leaves the screen,
+       so "Submit" again resumes instead of restarting.)
+
+POST   /api/v1/student/assignments/<id>/uploads/<upload_id>/finish
+  Auth.  Body (JSON): { "text_content": "...", "answers": ... }   (both optional)
+  Call once every file's `received` equals its `size`.
+  201: { created: true }               first submission
+  200: { updated: true }               resubmission
+  200: { updated: true, already_saved: true }
+       this upload was already finished (a retry after a lost answer) -
+       nothing changed, the submission time is not moved. Treat as success.
+  409 error.code "incomplete"  not every byte has arrived; send the rest.
+  409 error.code "saving"      another /finish for this upload is saving it
+                               right now; wait 2 s and call /finish again.
+  400 invalid_attachment       the file itself was refused (wrong type, too
+                               large once merged) - show error.message.
+  Show "Submitted" only after a 200/201 from /finish.
 
 ================================================================================
 STUDENT - PROFILE / AVATAR

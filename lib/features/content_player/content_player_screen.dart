@@ -18,6 +18,7 @@ import '../student_repository.dart';
 import 'fullscreen_turn.dart';
 import 'player_seek.dart';
 import 'qr_clip_player_screen.dart';
+import 'r2_playback.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
 import '../../core/design/brand_loader.dart';
@@ -556,6 +557,19 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
           final StudentRepository repo =
               _repo ?? ref.read(studentRepositoryProvider);
           return repo.videoLink(widget.contentId);
+        },
+        // A phone that cannot decode the full size gets the phone copy, and
+        // starts on it next time.
+        phoneLinkSource: () {
+          final StudentRepository repo =
+              _repo ?? ref.read(studentRepositoryProvider);
+          return repo.videoLink(widget.contentId, phone: true);
+        },
+        phoneCopy: _kv?.getBool(R2Playback.phoneCopyKey) ?? false,
+        onPhoneCopy: () => _kv?.setBool(R2Playback.phoneCopyKey, true),
+        freshAuth: () async {
+          final tokens = await ref.read(tokenStoreProvider).read();
+          return tokens == null ? null : 'Bearer ${tokens.accessToken}';
         },
         onPlayingChanged: _onPlayingChanged,
         onPositionChanged: _onPositionChanged,

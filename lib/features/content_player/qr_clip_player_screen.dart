@@ -13,6 +13,7 @@ import '../_shared/models.dart';
 import '../auth/presentation/auth_controller.dart';
 import 'fullscreen_turn.dart';
 import 'player_seek.dart';
+import 'r2_playback.dart';
 import 'report_clip.dart';
 import 'secure_native_player.dart';
 import 'secure_web_player.dart';
@@ -74,12 +75,18 @@ class QrClip {
   }
 }
 
-/// `GET /api/v1/student/qr/<code>`, through the app's own client.
-Future<QrClip> fetchQrClip(ApiClient client, String code) async {
+/// `GET /api/v1/student/qr/<code>`, through the app's own client. [phone]: its
+/// link is for the copy every phone can open.
+Future<QrClip> fetchQrClip(
+  ApiClient client,
+  String code, {
+  bool phone = false,
+}) async {
   final Response<dynamic> res;
   try {
     res = await client.dio.get<dynamic>(
       '${AppEnv.I.apiV1Prefix}/student/qr/${Uri.encodeComponent(code)}',
+      queryParameters: {if (phone) 'quality': 'phone'},
     );
   } on DioException catch (e) {
     throw ErrorMapper.fromDio(e);
@@ -210,6 +217,25 @@ class _QrClipPlayerScreenState extends ConsumerState<QrClipPlayerScreen>
         } catch (_) {
           return null;
         }
+      },
+      phoneLinkSource: () async {
+        try {
+          final clip = await fetchQrClip(
+            ref.read(apiClientProvider),
+            widget.code,
+            phone: true,
+          );
+          return clip.link;
+        } catch (_) {
+          return null;
+        }
+      },
+      phoneCopy: ref.read(kvCacheProvider).getBool(R2Playback.phoneCopyKey),
+      onPhoneCopy: () =>
+          ref.read(kvCacheProvider).setBool(R2Playback.phoneCopyKey, true),
+      freshAuth: () async {
+        final tokens = await ref.read(tokenStoreProvider).read();
+        return tokens == null ? null : 'Bearer ${tokens.accessToken}';
       },
     );
   }

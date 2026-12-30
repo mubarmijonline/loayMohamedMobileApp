@@ -51,6 +51,10 @@ class SecureNativePlayer extends StatefulWidget {
     this.onEnded,
     this.onError,
     this.linkSource,
+    this.phoneLinkSource,
+    this.phoneCopy = false,
+    this.onPhoneCopy,
+    this.freshAuth,
     this.initialSpeed = 1,
     this.onSpeedChanged,
     this.cover,
@@ -78,6 +82,19 @@ class SecureNativePlayer extends StatefulWidget {
   /// Asks the server for a signed R2 link for this lesson; null means play
   /// the proxy. See [R2Playback]. Without it the proxy is always used.
   final Future<VideoLink?> Function()? linkSource;
+
+  /// The same, for the copy every phone can open. With it, a phone that
+  /// cannot decode the full size moves over at the same place
+  /// ([R2Playback.cannotDecode]) and [onPhoneCopy] lets the screen remember
+  /// it; [phoneCopy] starts there.
+  final Future<VideoLink?> Function()? phoneLinkSource;
+  final bool phoneCopy;
+  final VoidCallback? onPhoneCopy;
+
+  /// The login header as it is now. A token lasts an hour, so the one the
+  /// player started with may be dead by the time R2 fails (2026-12-24: 106
+  /// refused requests in four minutes, and no video).
+  final Future<String?> Function()? freshAuth;
   final String watermark;
 
   /// `Bearer <access_token>`. The proxy rejects the request without it.
@@ -168,16 +185,58 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// a paused one none either, so neither a stall nor an expiry would be seen.
   Timer? _r2Watch;
 
-  VideoPlayerController _controllerFor(Uri url, {required bool withAuth}) =>
+  VideoPlayerController _controllerFor(Uri url, {required String? auth}) =>
       VideoPlayerController.networkUrl(
         url,
         // An R2 link carries its own signature; a Bearer header next to it
         // could make R2 refuse the request, and it must never leave our origin.
-        httpHeaders: {
-          if (withAuth && widget.authHeader != null)
-            'Authorization': widget.authHeader!,
-        },
+        httpHeaders: {if (auth != null) 'Authorization': auth},
       );
+
+  /// Playing the copy every phone can open.
+  late bool _phone = widget.phoneCopy && widget.phoneLinkSource != null;
+
+  Future<VideoLink?> _askLink() async =>
+      (_phone ? widget.phoneLinkSource : widget.linkSource)?.call();
+
+  /// From R2 when there is a link, else from our server with the login header.
+  Future<VideoPlayerController> _source(VideoLink? link, {String? why}) async {
+    if (link != null) return _controllerFor(Uri.parse(link.url), auth: null);
+    var url = _proxy!;
+    if (_phone) url = R2Playback.phoneCopy(url);
+    if (why != null) url = R2Playback.proxyFallback(url, why);
+    final auth = await widget.freshAuth?.call() ?? widget.authHeader;
+    return _controllerFor(url, auth: auth);
+  }
+
+  bool _canMoveToPhoneCopy(Object? error) =>
+      !_phone &&
+      widget.phoneLinkSource != null &&
+      R2Playback.cannotDecode(error);
+
+  /// This phone cannot decode the full size: the phone copy, at the same
+  /// place. False when [error] says something else, or this already is the
+  /// copy.
+  Future<bool> _toPhoneCopy(Object? error) async {
+    if (!_canMoveToPhoneCopy(error)) return false;
+    AppLogger.I.w('Video: this phone could not decode the full size');
+    _phone = true;
+    _switching = true;
+    _r2Failures.clear();
+    if (R2Playback.neverDecodes(error)) widget.onPhoneCopy?.call();
+    final link = await _askLink();
+    if (!mounted) return true;
+    await _swapTo(await _source(link), link: link);
+    return true;
+  }
+
+  /// Our own server's copy stopped mid-lesson: the phone copy if this phone
+  /// cannot decode the full size, else the failure view.
+  Future<void> _failedOnTheServer(String? error) async {
+    if (await _toPhoneCopy(error) || !mounted) return;
+    setState(() => _failed = true);
+    widget.onError?.call();
+  }
 
   Future<void> _open() async {
     final url = Uri.tryParse(widget.embed.playbackUrl);
@@ -194,14 +253,11 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     _proxy = url;
     _clock.start();
     // R2 first when the server offers it (milestone 75); the proxy otherwise.
-    final source = widget.linkSource;
-    final link =
-        source != null && widget.embed.isProxied ? await source() : null;
+    final link = widget.embed.isProxied ? await _askLink() : null;
     if (!mounted) return;
     _link = link;
-    final c = link != null
-        ? _controllerFor(Uri.parse(link.url), withAuth: false)
-        : _controllerFor(url, withAuth: true);
+    final c = await _source(link);
+    if (!mounted) return;
     _controller = c;
     c.addListener(_onTick);
     try {
@@ -222,10 +278,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
         _markPlaying();
       }
       _opened = true;
-      _r2Watch = Timer.periodic(const Duration(seconds: 5), (_) {
-        final now = _controller;
-        if (mounted && now != null) _watchR2(now);
-      });
+      _startWatch();
       setState(() => _loading = false);
     } on Object catch (e) {
       // Never surface the URL in an error — it is a video credential. The
@@ -233,6 +286,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       // 404 or an undecodable response.
       AppLogger.I.e('Native player failed to initialise: $e');
       if (!mounted) return;
+      if (await _toPhoneCopy(e)) return;
       if (_link != null) {
         await _r2Failed('e_init');
         return;
@@ -245,20 +299,25 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     }
   }
 
+  /// From the first video that opens, whichever it is.
+  void _startWatch() {
+    _r2Watch ??= Timer.periodic(const Duration(seconds: 5), (_) {
+      final now = _controller;
+      if (mounted && now != null) _watchR2(now);
+    });
+  }
+
   /// Swaps to a fresh R2 link at the same place, before this one expires.
   Future<void> _refreshLink() async {
     _switching = true;
-    final link = await widget.linkSource?.call();
+    final link = await _askLink();
     if (!mounted) return;
     if (link == null) {
       // R2 switched off, or no answer: the old way for the rest of the lesson.
       await _fallBack('expired');
       return;
     }
-    await _swapTo(
-      _controllerFor(Uri.parse(link.url), withAuth: false),
-      link: link,
-    );
+    await _swapTo(await _source(link), link: link);
   }
 
   /// R2 failed (an error, or a link that never opened): a fresh link, and only
@@ -280,29 +339,24 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   Future<void> _freshLink(String why) async {
     _switching = true;
     _freshAt = DateTime.now();
-    final link = await widget.linkSource?.call();
+    final link = await _askLink();
     if (!mounted) return;
     if (link == null) {
       // R2 switched off, or no answer: the old way for the rest of the lesson.
       await _fallBack(why);
       return;
     }
-    await _swapTo(
-      _controllerFor(Uri.parse(link.url), withAuth: false),
-      link: link,
-    );
+    await _swapTo(await _source(link), link: link);
   }
 
   /// R2 failed: the proxy for the rest of this lesson, telling the server why.
   Future<void> _fallBack(String why) async {
-    final proxy = _proxy;
-    if (proxy == null) return;
+    if (_proxy == null) return;
     _switching = true;
     AppLogger.I.w('Video: R2 failed ($why), playing from the server');
-    await _swapTo(
-      _controllerFor(R2Playback.proxyFallback(proxy, why), withAuth: true),
-      link: null,
-    );
+    final next = await _source(null, why: why);
+    if (!mounted) return;
+    await _swapTo(next, link: null);
   }
 
   /// Opens [next] at the place the student is now, keeps playing if they were,
@@ -351,6 +405,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       await old?.pause();
       next.addListener(_onTick);
       _opened = true;
+      _startWatch();
       setState(() {
         _controller = next;
         _link = link;
@@ -371,10 +426,14 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
         next.dispose().then((_) {}, onError: (Object _) {});
       }
       if (!mounted) return;
+      if (await _toPhoneCopy(e)) return;
       if (link != null) {
         await _r2Failed('e_refresh');
         return;
       }
+      // Neither R2 nor our server: stop watching the link, or each tick would
+      // start all over (2026-12-24).
+      _link = null;
       _switching = false;
       setState(() {
         _loading = false;
@@ -392,7 +451,12 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     final link = _link;
     if (link == null || _switching) return false;
     if (c.value.hasError) {
-      _r2Failed('error');
+      final error = c.value.errorDescription;
+      if (_canMoveToPhoneCopy(error)) {
+        _toPhoneCopy(error);
+      } else {
+        _r2Failed('error');
+      }
       return true;
     }
     final now = DateTime.now();
@@ -439,8 +503,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     // value with one that is not initialised and sits at zero, so a check
     // after it never saw a mid-lesson failure.
     if (c.value.hasError && !_failed) {
-      setState(() => _failed = true);
-      widget.onError?.call();
+      _failedOnTheServer(c.value.errorDescription);
       return;
     }
     if (!c.value.isInitialized) return;
@@ -631,7 +694,8 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
 
           if (_loading) const _LoadingIndicator(),
 
-          if (_failed) _NativePlayerError(onRetry: widget.onRetry),
+          if (_failed)
+            _NativePlayerError(onRetry: widget.onRetry, phoneCopy: _phone),
 
           if (_blockedBy != null) CaptureBlockPanel(type: _blockedBy!),
         ],
@@ -1405,9 +1469,13 @@ class _LoadingIndicator extends StatelessWidget {
 }
 
 class _NativePlayerError extends StatelessWidget {
-  const _NativePlayerError({this.onRetry});
+  const _NativePlayerError({this.onRetry, this.phoneCopy = false});
 
   final VoidCallback? onRetry;
+
+  /// The copy for this phone failed: most often it is still being made (the
+  /// server makes it as soon as a phone asks).
+  final bool phoneCopy;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -1430,10 +1498,12 @@ class _NativePlayerError extends StatelessWidget {
                   style: TextStyle(color: Colors.white, fontSize: 15),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Check your connection and try again.',
+                Text(
+                  phoneCopy
+                      ? 'It may still be being prepared for your phone. Try again in a few minutes, or watch it on a computer now.'
+                      : 'Check your connection and try again.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 if (onRetry != null) ...[
                   const SizedBox(height: 16),
