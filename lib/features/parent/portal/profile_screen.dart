@@ -7,6 +7,7 @@ import '../../../core/design/tokens.dart';
 import '../../../core/error/failures.dart';
 import '../../../core/l10n/language.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../notifications/notice_banner.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'samples.dart';
@@ -63,6 +64,12 @@ class ParentProfileScreen extends ConsumerWidget {
               SectionCard(
                 title: context.tr('Change password', 'تغيير كلمة السر'),
                 child: const _PasswordForm(),
+              ),
+              const Glass(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: NoticeSwitch(),
+                ),
               ),
               Glass(
                 // Transparent material so the tap ripple shows on the glass.

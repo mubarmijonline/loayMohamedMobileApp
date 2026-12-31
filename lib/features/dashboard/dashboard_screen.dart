@@ -12,6 +12,7 @@ import '../_shared/models.dart';
 import '../_shared/samples.dart';
 import '../_shared/status.dart';
 import '../auth/presentation/auth_controller.dart';
+import '../notifications/notice_banner.dart';
 import '../notifications/notifications_controller.dart';
 import '../providers.dart';
 import '../subjects/web_courses.dart';
@@ -127,13 +128,11 @@ class DashboardScreen extends ConsumerWidget {
         courses: classList.length,
         exam: marked.isEmpty ? 0 : (marked.first.gradeLetter == null ? 1 : 2),
         work: upcoming.length,
-        library:
-            (pdfs.value!.isEmpty ? 0 : 1) +
-                (papers.value!.isEmpty &&
-                        !(ref.watch(paperFinderOpenProvider).valueOrNull ??
-                            false)
-                    ? 0
-                    : 1),
+        library: (pdfs.value!.isEmpty ? 0 : 1) +
+            (papers.value!.isEmpty &&
+                    !(ref.watch(paperFinderOpenProvider).valueOrNull ?? false)
+                ? 0
+                : 1),
         notifications: notices.length,
       ).toString();
       if (now != kv.getString(shapeKey)) kv.setString(shapeKey, now);
@@ -142,9 +141,15 @@ class DashboardScreen extends ConsumerWidget {
     return PageScroll(
       onRefresh: refresh,
       children: [
-        BrandHero(
-          title: first.isEmpty ? 'Welcome back' : 'Welcome back,\n$first',
-          subtitle: "Here's what's happening across your course today.",
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BrandHero(
+              title: first.isEmpty ? 'Welcome back' : 'Welcome back,\n$first',
+              subtitle: "Here's what's happening across your course today.",
+            ),
+            const NoticeBanner(parent: false),
+          ],
         ),
         // A lesson taking attendance right now: one tap to check in.
         const CheckinBanner(),

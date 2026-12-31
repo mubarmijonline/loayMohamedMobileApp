@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:loay_mohamed_elearning/core/design/app_theme.dart';
 import 'package:loay_mohamed_elearning/core/l10n/language.dart';
+import 'package:loay_mohamed_elearning/features/notifications/notice_banner.dart';
 import 'package:loay_mohamed_elearning/features/notifications/notice_gate.dart';
 import 'package:loay_mohamed_elearning/features/notifications/push_service.dart';
 import 'package:loay_mohamed_elearning/features/parent/portal/child_screen.dart';
@@ -15,15 +17,25 @@ import 'package:loay_mohamed_elearning/features/parent/portal/work_detail_screen
 class _Push extends PushService {
   _Push(super.ref);
   final languages = <bool>[];
-  int asked = 0;
+  bool ask = true;
+  final answers = <String>[];
 
   @override
-  Future<void> init() async {}
+  Future<bool> init() async => true;
+  @override
+  Future<bool> shouldAsk() async => ask;
+  @override
+  Future<void> answered({required bool never}) async =>
+      answers.add(never ? 'never' : 'later');
+  @override
+  Future<bool> turnOn() async {
+    answers.add('on');
+    return true;
+  }
+
   @override
   Future<void> setLanguage({required bool arabic}) async =>
       languages.add(arabic);
-  @override
-  Future<void> askPermission(BuildContext context) async => asked++;
 }
 
 const _child = ParentChild(id: 's1', name: 'Sara Ahmed', firstName: 'Sara');
@@ -83,21 +95,75 @@ Future<ProviderContainer> _show(
 }
 
 void main() {
-  test('asked again after two weeks, three times at most', () {
-    final start = DateTime(2027);
-    expect(mayAskAgain(null, start), isTrue);
-    var asked = askedAgain(null, start);
-    expect(mayAskAgain(asked, start.add(const Duration(days: 13))), isFalse);
-    expect(mayAskAgain(asked, start.add(const Duration(days: 15))), isTrue);
-    asked = askedAgain(askedAgain(asked, start), start);
-    expect(mayAskAgain(asked, start.add(const Duration(days: 99))), isFalse);
+  test('"Ask me later" is three days, "Don\'t ask again" is for good', () {
+    final now = DateTime(2027);
+    expect(mayAskAgain(null, now), isTrue);
+    final said = now.toIso8601String();
+    expect(mayAskAgain(said, now.add(const Duration(days: 2))), isFalse);
+    expect(mayAskAgain(said, now.add(const Duration(days: 3))), isTrue);
+    expect(mayAskAgain('never', now.add(const Duration(days: 999))), isFalse);
   });
 
-  testWidgets('home asks for permission; a student stays in English',
+  Future<_Push> banner(
+    WidgetTester tester, {
+    bool parent = false,
+    String lang = 'en',
+    bool ask = true,
+  }) async {
+    late _Push push;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pushServiceProvider
+              .overrideWith((ref) => push = _Push(ref)..ask = ask),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: Locale(lang),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(body: NoticeBanner(parent: parent)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return push;
+  }
+
+  testWidgets('each answer closes the banner and is kept', (tester) async {
+    for (final (button, kept) in [
+      ('Turn on', ['later', 'on']),
+      ('Ask me later', ['later']),
+      ("Don't ask again", ['never']),
+    ]) {
+      final push = await banner(tester);
+      expect(find.text('Notifications are off'), findsOneWidget);
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications are off'), findsNothing);
+      expect(push.answers, kept);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('no banner when there is nothing to ask', (tester) async {
+    await banner(tester, ask: false);
+    expect(find.byType(FilledButton), findsNothing);
+  });
+
+  testWidgets('the banner fits a small phone, for a parent in Arabic',
       (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await banner(tester, parent: true, lang: 'ar');
+    expect(find.text('الإشعارات مقفولة'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('notifications to a student stay in English', (tester) async {
     final c = await _show(tester, parent: false, arabic: true);
     final push = c.read(pushServiceProvider) as _Push;
-    expect(push.asked, 1);
     expect(push.languages, [false]);
   });
 

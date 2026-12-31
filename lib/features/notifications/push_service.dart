@@ -1,13 +1,12 @@
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/env/app_env.dart';
-import '../../core/l10n/language.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/providers.dart';
 import '../_shared/models.dart';
@@ -23,79 +22,80 @@ class PushService {
 
   static const _kPlayerIdKey = 'push.player_id';
   static const _kAskedKey = 'push.asked';
+  static const _kSwitchKey = 'settings.push';
 
-  bool _initialized = false;
+  Future<bool>? _started;
 
-  Future<void> init() async {
-    if (_initialized) return;
-    _initialized = true;
-    OneSignal.Debug.setLogLevel(
-      AppEnv.I.enableLogging ? OSLogLevel.warn : OSLogLevel.none,
-    );
-    OneSignal.initialize(AppEnv.I.oneSignalAppId);
+  /// True once OneSignal has started and knows whether this phone lets us
+  /// notify; false when it could not start. Every caller waits for the same
+  /// start, so nobody reads the permission before it is known.
+  Future<bool> init() => _started ??= _start();
 
-    OneSignal.Notifications.addForegroundWillDisplayListener((event) {
-      // Show the OS banner; also push to local inbox for in-session UX.
-      _onForeground(event.notification);
-      event.notification.display();
-    });
+  Future<bool> _start() async {
+    try {
+      OneSignal.Debug.setLogLevel(
+        AppEnv.I.enableLogging ? OSLogLevel.warn : OSLogLevel.none,
+      );
+      final started = OneSignal.initialize(AppEnv.I.oneSignalAppId);
 
-    OneSignal.Notifications.addClickListener((event) {
-      _onTap(event.notification);
-    });
+      OneSignal.Notifications.addForegroundWillDisplayListener((event) {
+        // Show the OS banner; also push to local inbox for in-session UX.
+        _onForeground(event.notification);
+        event.notification.display();
+      });
+
+      OneSignal.Notifications.addClickListener((event) {
+        _onTap(event.notification);
+      });
+      await started;
+      return true;
+    } catch (e) {
+      AppLogger.I.w('OneSignal not started: $e');
+      return false;
+    }
   }
 
-  /// Asks to send notifications: our own words first, then the phone's own
-  /// question. Nothing asked until 2027, so a phone with Android 13 or an
-  /// iPhone never got one. "Not now" is asked again after two weeks, three
-  /// times at most; the switch in Settings always works.
-  Future<void> askPermission(BuildContext context) async {
-    await init();
+  /// Whether the home page says that notifications are off: this phone does
+  /// not allow them, nobody switched them off here, and it was not answered
+  /// with "Don't ask again" or in the last few days. Nothing asked until
+  /// 2027, so an iPhone or a phone with Android 13 never got one.
+  Future<bool> shouldAsk() async {
+    if (!await init() || OneSignal.Notifications.permission) return false;
     final cache = _ref.read(kvCacheProvider);
-    if (OneSignal.Notifications.permission ||
-        !mayAskAgain(
-          cache.getString(_kAskedKey),
-          DateTime.now(),
-        ) ||
-        !context.mounted) {
-      return;
-    }
-    final parent = _isParent;
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(dialog.tr('Turn on notifications?', 'تشغيل الإشعارات؟')),
-        content: Text(
-          parent
-              ? dialog.tr(
-                  'We tell you when a grade is out and about homework and exams.',
-                  'هنبلغ حضرتك لما درجة تطلع، وبأخبار الواجبات والامتحانات.',
-                )
-              : 'We tell you when a grade is out, when new work is set and '
-                  'before a deadline.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(dialog.tr('Not now', 'مش دلوقتي')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.tr('Turn on', 'تشغيل')),
-          ),
-        ],
-      ),
-    );
-    await cache.setString(
-      _kAskedKey,
-      askedAgain(cache.getString(_kAskedKey), DateTime.now()),
-    );
-    if (accepted != true) return;
-    await OneSignal.Notifications.requestPermission(true);
+    return cache.getBool(_kSwitchKey, defaultValue: true) &&
+        mayAskAgain(cache.getString(_kAskedKey), DateTime.now());
+  }
+
+  /// "Ask me later", or "Don't ask again" when [never].
+  Future<void> answered({required bool never}) {
+    final said = never ? 'never' : DateTime.now().toIso8601String();
+    return _ref.read(kvCacheProvider).setString(_kAskedKey, said);
+  }
+
+  /// The phone allows them and nobody switched them off here.
+  bool get isOn =>
+      OneSignal.Notifications.permission &&
+      _ref.read(kvCacheProvider).getBool(_kSwitchKey, defaultValue: true);
+
+  /// The phone's own question; once it was refused there, its settings page.
+  /// Whether the phone allows them now.
+  Future<bool> turnOn() async {
+    await init();
+    final allowed = await OneSignal.Notifications.requestPermission(true);
+    await OneSignal.User.pushSubscription.optIn();
+    final cache = _ref.read(kvCacheProvider);
+    await cache.setBool(_kSwitchKey, true);
     final user = _ref.read(authControllerProvider).user;
     if (user != null && cache.getString(_kPlayerIdKey) == null) {
       await bindUser(user.id, user.role);
     }
+    return allowed;
+  }
+
+  Future<void> turnOff() async {
+    await init();
+    await OneSignal.User.pushSubscription.optOut();
+    await _ref.read(kvCacheProvider).setBool(_kSwitchKey, false);
   }
 
   bool get _isParent =>
@@ -270,18 +270,11 @@ class NoticeTap {
 /// The notification that was tapped and not opened yet.
 final tappedNoticeProvider = StateProvider<NoticeTap?>((ref) => null);
 
-/// [asked] is "times|when", kept on the phone.
+/// [asked] is "never", or when "Ask me later" was last said.
 bool mayAskAgain(String? asked, DateTime now) {
-  final parts = (asked ?? '').split('|');
-  final when = parts.length == 2 ? DateTime.tryParse(parts[1]) : null;
-  if (when == null) return true;
-  return (int.tryParse(parts[0]) ?? 0) < 3 &&
-      now.difference(when) >= const Duration(days: 14);
-}
-
-String askedAgain(String? asked, DateTime now) {
-  final times = int.tryParse((asked ?? '').split('|').first) ?? 0;
-  return '${times + 1}|${now.toIso8601String()}';
+  if (asked == 'never') return false;
+  final when = DateTime.tryParse(asked ?? '');
+  return when == null || now.difference(when) >= const Duration(days: 3);
 }
 
 /// Global navigator key, used by push routing.

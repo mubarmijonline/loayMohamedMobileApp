@@ -29,6 +29,7 @@ import 'package:loay_mohamed_elearning/features/auth/presentation/auth_controlle
 import 'package:loay_mohamed_elearning/features/assignments/assignments_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/forgot_password_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/login_screen.dart';
+import 'package:loay_mohamed_elearning/features/notifications/push_service.dart';
 import 'package:loay_mohamed_elearning/features/onboarding/onboarding_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/parent_otp_screen.dart';
 import 'package:loay_mohamed_elearning/features/auth/presentation/register_screen.dart';
@@ -43,6 +44,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'areas/all.dart';
 
 const _out = String.fromEnvironment('PREVIEW_OUT');
+
+/// A phone that does not allow notifications yet: the home page says so.
+class _Push extends PushService {
+  _Push(super.ref);
+  @override
+  Future<bool> init() async => true;
+  @override
+  Future<bool> shouldAsk() async => true;
+  @override
+  bool get isOn => false;
+}
 
 /// Photograph the loading state instead: only the sign-in is answered.
 ///   --dart-define=PREVIEW_LOADING=true
@@ -479,6 +491,15 @@ Future<void> _loadFonts() async {
   await family('MaterialIcons', [
     '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   ]);
+  // A phone draws Arabic with its own font. Here one is lent to a family the
+  // app already falls back to, or Arabic comes out as boxes.
+  const arabic = '/usr/share/fonts/truetype/noto/NotoSansArabic';
+  if (File('$arabic-Regular.ttf').existsSync()) {
+    await family('Noto Color Emoji', [
+      '$arabic-Regular.ttf',
+      '$arabic-Bold.ttf',
+    ]);
+  }
 }
 
 const _sizes = {
@@ -582,6 +603,7 @@ void main() {
                 sharedPreferencesProvider.overrideWithValue(prefs),
                 tokenStoreProvider.overrideWithValue(tokens),
                 apiClientProvider.overrideWithValue(client),
+                pushServiceProvider.overrideWith(_Push.new),
               ],
             );
             addTearDown(container.dispose);

@@ -8,8 +8,8 @@ import '../parent/portal/repository.dart';
 import '../parent/portal/work_detail_screen.dart';
 import 'push_service.dart';
 
-/// Around the signed-in home, after the tour: asks to send notifications,
-/// keeps their language that of the app, and opens the one that was tapped.
+/// Around the signed-in home, after the tour: keeps the language of
+/// notifications that of the app, and opens the one that was tapped.
 /// Being on screen is what says there is a page to open it on.
 class NoticeGate extends ConsumerStatefulWidget {
   const NoticeGate({super.key, required this.parent, required this.child});
@@ -30,12 +30,10 @@ class _NoticeGateState extends ConsumerState<NoticeGate> {
   Future<void> _start() async {
     if (!mounted) return;
     _open(ref.read(tappedNoticeProvider));
-    final push = ref.read(pushServiceProvider);
     try {
-      await push.setLanguage(
-        arabic: widget.parent && ref.read(parentArabicProvider),
-      );
-      if (mounted) await push.askPermission(context);
+      await ref.read(pushServiceProvider).setLanguage(
+            arabic: widget.parent && ref.read(parentArabicProvider),
+          );
     } catch (e) {
       // Notifications are an extra: the app opens without them.
       AppLogger.I.w('Notifications not set up: $e');

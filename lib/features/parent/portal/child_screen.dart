@@ -6,6 +6,7 @@ import '../../../core/design/layout.dart';
 import '../../../core/design/surfaces.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/l10n/language.dart';
+import '../../notifications/notice_banner.dart';
 import 'attendance_screen.dart';
 import 'learning_screen.dart';
 import 'models.dart';
@@ -70,10 +71,16 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
             .catchError((_) => const Summary());
       },
       children: [
-        BrandHero(
-          title: _child.name,
-          // Its room is kept until it is known.
-          subtitle: courseLine.isEmpty ? ' ' : courseLine,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BrandHero(
+              title: _child.name,
+              // Its room is kept until it is known.
+              subtitle: courseLine.isEmpty ? ' ' : courseLine,
+            ),
+            if (widget.home) const NoticeBanner(parent: true),
+          ],
         ),
         if (several)
           Wrap(

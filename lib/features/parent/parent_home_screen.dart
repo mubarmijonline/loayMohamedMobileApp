@@ -11,6 +11,7 @@ import '../../core/l10n/language.dart';
 import '../../core/utils/legal_links.dart';
 import '../auth/domain/student_user.dart';
 import '../auth/presentation/auth_controller.dart';
+import '../notifications/notice_banner.dart';
 import 'portal/samples.dart';
 import 'portal/child_screen.dart';
 import 'portal/models.dart';
@@ -65,23 +66,29 @@ class ParentHomeScreen extends ConsumerWidget {
       body: PageScroll(
         onRefresh: () async => ref.invalidate(parentMeProvider),
         children: [
-          BrandHero(
-            title: first.isEmpty
-                ? context.tr('Parent portal', 'بوابة ولي الأمر')
-                : context.tr('Hello,\n$first', 'أهلاً،\n$first'),
-            subtitle: waiting && children.isEmpty
-                ? ''
-                : children.isEmpty
-                    ? context.tr(
-                        'Your child’s assignments, exams and attendance.',
-                        'واجبات ابنك وامتحاناته وحضوره.',
-                      )
-                    : context.tr(
-                        '${children.length} '
-                            '${children.length == 1 ? 'child' : 'children'} '
-                            'linked to your account.',
-                        '${_arChildren(children.length)} بحساب حضرتك.',
-                      ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BrandHero(
+                title: first.isEmpty
+                    ? context.tr('Parent portal', 'بوابة ولي الأمر')
+                    : context.tr('Hello,\n$first', 'أهلاً،\n$first'),
+                subtitle: waiting && children.isEmpty
+                    ? ''
+                    : children.isEmpty
+                        ? context.tr(
+                            'Your child’s assignments, exams and attendance.',
+                            'واجبات ابنك وامتحاناته وحضوره.',
+                          )
+                        : context.tr(
+                            '${children.length} '
+                                '${children.length == 1 ? 'child' : 'children'} '
+                                'linked to your account.',
+                            '${_arChildren(children.length)} بحساب حضرتك.',
+                          ),
+              ),
+              const NoticeBanner(parent: true),
+            ],
           ),
           if (mine != null && missing.isNotEmpty)
             SectionCard(

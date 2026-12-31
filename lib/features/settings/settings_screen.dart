@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 import '../../core/design/app_back_button.dart';
 import '../../core/design/layout.dart';
@@ -9,6 +8,7 @@ import '../../core/design/tokens.dart';
 import '../../core/providers.dart';
 import '../../core/storage/kv_cache.dart';
 import '../auth/presentation/auth_controller.dart';
+import '../notifications/notice_banner.dart';
 
 final themeModeProvider = StateNotifierProvider<ThemeModeController, ThemeMode>(
   (ref) {
@@ -103,8 +103,6 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(themeModeProvider);
-    final cache = ref.read(kvCacheProvider);
-    final pushEnabled = OneSignal.User.pushSubscription.optedIn ?? false;
     final t = context.tokens;
 
     return Scaffold(
@@ -126,23 +124,7 @@ class SettingsScreen extends ConsumerWidget {
               icon: Icons.notifications_none_rounded,
               tone: t.info,
             ),
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Push notifications'),
-              subtitle:
-                  const Text('Receive announcements, due dates, and grades.'),
-              value: pushEnabled,
-              onChanged: (v) async {
-                if (v) {
-                  await OneSignal.Notifications.requestPermission(true);
-                  OneSignal.User.pushSubscription.optIn();
-                } else {
-                  OneSignal.User.pushSubscription.optOut();
-                }
-                await cache.setBool('settings.push', v);
-                (context as Element).markNeedsBuild();
-              },
-            ),
+            child: const NoticeSwitch(),
           ),
           SectionCard(
             title: 'Appearance',
