@@ -9,6 +9,7 @@ import '../../core/design/surfaces.dart';
 import '../../core/design/tokens.dart';
 import '../../core/l10n/language.dart';
 import '../../core/providers.dart';
+import '../notifications/notice_gate.dart';
 
 /// A short tour of the main features, once, after the first sign-in on this
 /// phone: one for students, one for parents (owner, 2026-12-11). Skippable;
@@ -1653,6 +1654,6 @@ class TourThen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
       ref.watch(onboardingSeenProvider(parent ? 'parent' : 'student'))
-          ? child
+          ? NoticeGate(parent: parent, child: child)
           : OnboardingScreen(parent: parent);
 }

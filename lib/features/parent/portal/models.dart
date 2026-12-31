@@ -775,17 +775,30 @@ class Notice {
     required this.id,
     required this.title,
     this.message = '',
+    this.titleAr = '',
+    this.messageAr = '',
+    this.workId = '',
     this.createdAt,
   });
   final String id;
   final String title;
   final String message;
+
+  /// Empty on the notices sent before parents had their own (2027).
+  final String titleAr;
+  final String messageAr;
+
+  /// The homework or exam it is about; empty when it is about none.
+  final String workId;
   final DateTime? createdAt;
 
   factory Notice.fromJson(Map<String, dynamic> j) => Notice(
         id: _s(j['id']),
         title: _s(j['title']),
         message: _s(j['message']),
+        titleAr: _s(j['title_ar']),
+        messageAr: _s(j['message_ar']),
+        workId: _s(j['assignment_id']),
         createdAt: _d(j['created_at']),
       );
 }

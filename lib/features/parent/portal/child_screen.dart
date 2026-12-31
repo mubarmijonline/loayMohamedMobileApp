@@ -58,7 +58,7 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
     final notices = IconButton(
       tooltip: context.tr('Notifications', 'الإشعارات'),
       icon: const Icon(Icons.notifications_none_rounded),
-      onPressed: () => _showNotices(context),
+      onPressed: () => showParentNotices(context, _child),
     );
     return ParentPage(
       appBar: widget.home ? ParentHomeBar(extra: [notices]) : null,
@@ -160,82 +160,105 @@ class _ParentChildScreenState extends ConsumerState<ParentChildScreen> {
       ],
     );
   }
+}
 
-  void _showNotices(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        builder: (context, scroll) => Consumer(
-          builder: (context, ref, _) {
-            final notices = ref.watch(parentNoticesProvider(_child.id));
-            return ListView(
-              controller: scroll,
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              children: [
-                Text(
-                  context.tr('Notifications', 'الإشعارات'),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                ...notices.when(
-                  loading: () => [
-                    Bones(
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < 4; i++)
-                            const ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text('New homework is set'),
-                              subtitle: Text(
-                                'Homework on algebra is due on Saturday.\n'
-                                'Saturday 12 October',
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  error: (_, __) => [
-                    MutedText(
-                      context.tr(
-                        'These could not be loaded.',
-                        'حصلت مشكلة وما قدرناش نحمّل الإشعارات.',
-                      ),
-                    ),
-                  ],
-                  data: (list) => list.isEmpty
-                      ? [
-                          MutedText(
-                            context.tr(
-                              'Nothing new from the school yet.',
-                              'لسه مفيش جديد من فريق مستر لؤي.',
+/// What the school has told the parent about [child], newest first. One about
+/// a piece of work opens it.
+void showParentNotices(BuildContext context, ParentChild child) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      builder: (context, scroll) => Consumer(
+        builder: (context, ref, _) {
+          final notices = ref.watch(parentNoticesProvider(child.id));
+          return ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            children: [
+              Text(
+                context.tr('Notifications', 'الإشعارات'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              ...notices.when(
+                loading: () => [
+                  Bones(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < 4; i++)
+                          const ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('New homework is set'),
+                            subtitle: Text(
+                              'Homework on algebra is due on Saturday.\n'
+                              'Saturday 12 October',
                             ),
                           ),
-                        ]
-                      : [
-                          for (final n in list)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(n.title),
-                              subtitle: Text(
-                                [
-                                  n.message,
-                                  parentDate(n.createdAt, withDay: true),
-                                ].where((s) => s.isNotEmpty).join('\n'),
+                      ],
+                    ),
+                  ),
+                ],
+                error: (_, __) => [
+                  MutedText(
+                    context.tr(
+                      'These could not be loaded.',
+                      'حصلت مشكلة وما قدرناش نحمّل الإشعارات.',
+                    ),
+                  ),
+                ],
+                data: (list) => list.isEmpty
+                    ? [
+                        MutedText(
+                          context.tr(
+                            'Nothing new from the school yet.',
+                            'لسه مفيش جديد من فريق مستر لؤي.',
+                          ),
+                        ),
+                      ]
+                    : [
+                        for (final n in list)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              context.tr(
+                                n.title,
+                                n.titleAr.isEmpty ? n.title : n.titleAr,
                               ),
                             ),
-                        ],
-                ),
-              ],
-            );
-          },
-        ),
+                            trailing: n.workId.isEmpty
+                                ? null
+                                : const Icon(Icons.chevron_right_rounded),
+                            onTap: n.workId.isEmpty
+                                ? null
+                                : () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => ParentWorkDetailScreen(
+                                          child: child,
+                                          workId: n.workId,
+                                        ),
+                                      ),
+                                    ),
+                            subtitle: Text(
+                              [
+                                context.tr(
+                                  n.message,
+                                  n.messageAr.isEmpty ? n.message : n.messageAr,
+                                ),
+                                parentDate(n.createdAt, withDay: true),
+                              ].where((s) => s.isNotEmpty).join('\n'),
+                            ),
+                          ),
+                      ],
+              ),
+            ],
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _SummaryBody extends ConsumerWidget {

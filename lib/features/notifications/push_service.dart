@@ -7,6 +7,7 @@ import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/env/app_env.dart';
+import '../../core/l10n/language.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/providers.dart';
 import '../_shared/models.dart';
@@ -21,6 +22,7 @@ class PushService {
   final Ref _ref;
 
   static const _kPlayerIdKey = 'push.player_id';
+  static const _kAskedKey = 'push.asked';
 
   bool _initialized = false;
 
@@ -43,34 +45,67 @@ class PushService {
     });
   }
 
-  /// Soft pre-prompt + native permission request.
-  Future<bool> requestPermission(BuildContext context) async {
+  /// Asks to send notifications: our own words first, then the phone's own
+  /// question. Nothing asked until 2027, so a phone with Android 13 or an
+  /// iPhone never got one. "Not now" is asked again after two weeks, three
+  /// times at most; the switch in Settings always works.
+  Future<void> askPermission(BuildContext context) async {
+    await init();
     final cache = _ref.read(kvCacheProvider);
-    if (cache.getBool('push.prompted', defaultValue: false)) {
-      return OneSignal.Notifications.permission;
+    if (OneSignal.Notifications.permission ||
+        !mayAskAgain(
+          cache.getString(_kAskedKey),
+          DateTime.now(),
+        ) ||
+        !context.mounted) {
+      return;
     }
+    final parent = _isParent;
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Stay in the loop'),
-        content: const Text(
-          'Get notified about new lessons, assignments, grades, and announcements from your teacher.',
+      builder: (dialog) => AlertDialog(
+        title: Text(dialog.tr('Turn on notifications?', 'تشغيل الإشعارات؟')),
+        content: Text(
+          parent
+              ? dialog.tr(
+                  'We tell you when a grade is out and about homework and exams.',
+                  'هنبلغ حضرتك لما درجة تطلع، وبأخبار الواجبات والامتحانات.',
+                )
+              : 'We tell you when a grade is out, when new work is set and '
+                  'before a deadline.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Not now'),
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(dialog.tr('Not now', 'مش دلوقتي')),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Enable'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(dialog.tr('Turn on', 'تشغيل')),
           ),
         ],
       ),
     );
-    await cache.setBool('push.prompted', true);
-    if (accepted != true) return false;
-    return OneSignal.Notifications.requestPermission(true);
+    await cache.setString(
+      _kAskedKey,
+      askedAgain(cache.getString(_kAskedKey), DateTime.now()),
+    );
+    if (accepted != true) return;
+    await OneSignal.Notifications.requestPermission(true);
+    final user = _ref.read(authControllerProvider).user;
+    if (user != null && cache.getString(_kPlayerIdKey) == null) {
+      await bindUser(user.id, user.role);
+    }
+  }
+
+  bool get _isParent =>
+      _ref.read(authControllerProvider).user?.isParent ?? false;
+
+  /// The language notifications arrive in: the one the app is read in, not
+  /// the phone's.
+  Future<void> setLanguage({required bool arabic}) async {
+    await init();
+    await OneSignal.User.setLanguage(arabic ? 'ar' : 'en');
   }
 
   /// Bind OneSignal external user id to [userId] and register device on backend.
@@ -163,6 +198,9 @@ class PushService {
   }
 
   void _onForeground(OSNotification n) {
+    // The list and the refresh below are the student's; a parent's list is
+    // read from the website each time it is opened.
+    if (_isParent) return;
     final data = n.additionalData == null
         ? null
         : Map<String, dynamic>.from(n.additionalData!);
@@ -184,11 +222,18 @@ class PushService {
     final data = n.additionalData == null
         ? null
         : Map<String, dynamic>.from(n.additionalData!);
+    // Opened by NoticeGate once someone is signed in and past the launch
+    // page: a tap that starts the app comes before there is a page to open on.
+    if (_isParent) {
+      _ref.read(tappedNoticeProvider.notifier).state = NoticeTap(
+        studentId: data?['student_id']?.toString(),
+        workId: data?['assignment_id']?.toString(),
+      );
+      return;
+    }
     _ref.read(appDataSyncProvider).onRealtimeNotification(payload: data);
-    final route = _routeFor(n);
-    if (route == null) return;
-    final navigator = _ref.read(rootNavigatorKeyProvider).currentState;
-    navigator?.pushNamed(route);
+    _ref.read(tappedNoticeProvider.notifier).state =
+        NoticeTap(route: _routeFor(n));
   }
 
   String? _routeFor(OSNotification n) {
@@ -211,6 +256,32 @@ class PushService {
         return '/notifications';
     }
   }
+}
+
+/// What a tapped notification opens: a page of the student's app, or for a
+/// parent the child it is about and the piece of work, if it is about one.
+class NoticeTap {
+  const NoticeTap({this.route, this.studentId, this.workId});
+  final String? route;
+  final String? studentId;
+  final String? workId;
+}
+
+/// The notification that was tapped and not opened yet.
+final tappedNoticeProvider = StateProvider<NoticeTap?>((ref) => null);
+
+/// [asked] is "times|when", kept on the phone.
+bool mayAskAgain(String? asked, DateTime now) {
+  final parts = (asked ?? '').split('|');
+  final when = parts.length == 2 ? DateTime.tryParse(parts[1]) : null;
+  if (when == null) return true;
+  return (int.tryParse(parts[0]) ?? 0) < 3 &&
+      now.difference(when) >= const Duration(days: 14);
+}
+
+String askedAgain(String? asked, DateTime now) {
+  final times = int.tryParse((asked ?? '').split('|').first) ?? 0;
+  return '${times + 1}|${now.toIso8601String()}';
 }
 
 /// Global navigator key, used by push routing.
