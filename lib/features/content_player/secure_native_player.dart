@@ -10,6 +10,7 @@ import '../../core/security/capture_event.dart';
 import '../../core/security/screen_guard.dart';
 import '../_shared/models.dart';
 import 'fullscreen_turn.dart';
+import 'line_watch.dart';
 import 'player_seek.dart';
 import 'r2_playback.dart';
 import 'watermark_layer.dart';
@@ -54,6 +55,9 @@ class SecureNativePlayer extends StatefulWidget {
     this.phoneLinkSource,
     this.phoneCopy = false,
     this.onPhoneCopy,
+    this.lightLinkSource,
+    this.lightCopy = false,
+    this.onWeakLine,
     this.freshAuth,
     this.initialSpeed = 1,
     this.onSpeedChanged,
@@ -91,6 +95,14 @@ class SecureNativePlayer extends StatefulWidget {
   final bool phoneCopy;
   final VoidCallback? onPhoneCopy;
 
+  /// The same, for the light copy (a third of the data); null while the server
+  /// is still making it. With it, a lesson the line cannot keep up with goes on
+  /// from there at the same place ([LineWatch]). [lightCopy] starts there, and
+  /// [onWeakLine] lets the screen remember a weak line, and forget it.
+  final Future<VideoLink?> Function()? lightLinkSource;
+  final bool lightCopy;
+  final ValueChanged<bool>? onWeakLine;
+
   /// The login header as it is now. A token lasts an hour, so the one the
   /// player started with may be dead by the time R2 fails (2026-12-24: 106
   /// refused requests in four minutes, and no video).
@@ -122,9 +134,30 @@ class SecureNativePlayer extends StatefulWidget {
   State<SecureNativePlayer> createState() => _SecureNativePlayerState();
 }
 
+/// A player that remembers what it was told. What it does is another matter: on
+/// Android one that waits for data says it is not playing.
+class _Video extends VideoPlayerController {
+  _Video(super.url, {super.httpHeaders}) : super.networkUrl();
+
+  /// The student wants it to play.
+  bool wanted = false;
+
+  @override
+  Future<void> play() {
+    wanted = true;
+    return super.play();
+  }
+
+  @override
+  Future<void> pause() {
+    wanted = false;
+    return super.pause();
+  }
+}
+
 class _SecureNativePlayerState extends State<SecureNativePlayer>
     with WidgetsBindingObserver {
-  VideoPlayerController? _controller;
+  _Video? _controller;
   StreamSubscription<CaptureEvent>? _guardSub;
   Timer? _watermarkTimer;
 
@@ -167,8 +200,10 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// A swap to a fresh link or to the proxy is under way.
   bool _switching = false;
 
-  /// When buffering on R2 began, for the stall watchdog.
-  DateTime? _bufferingSince;
+  /// Since when the picture has stood still with nothing arriving, for the
+  /// stall watchdog, and the place and the last second loaded, as last seen.
+  DateTime? _stuckSince;
+  (Duration, Duration) _seen = (Duration.zero, Duration.zero);
 
   /// R2's failures in this lesson (time and reason), and when a fresh link was
   /// last asked for: see [R2Playback].
@@ -185,8 +220,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// a paused one none either, so neither a stall nor an expiry would be seen.
   Timer? _r2Watch;
 
-  VideoPlayerController _controllerFor(Uri url, {required String? auth}) =>
-      VideoPlayerController.networkUrl(
+  _Video _controllerFor(Uri url, {required String? auth}) => _Video(
         url,
         // An R2 link carries its own signature; a Bearer header next to it
         // could make R2 refuse the request, and it must never leave our origin.
@@ -196,21 +230,117 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// Playing the copy every phone can open.
   late bool _phone = widget.phoneCopy && widget.phoneLinkSource != null;
 
-  Future<VideoLink?> _askLink() async =>
-      (_phone ? widget.phoneLinkSource : widget.linkSource)?.call();
+  /// Playing the light copy; whether the lesson opened on it, on account of an
+  /// earlier one; how often the line has failed this lesson; and whether the
+  /// server is being asked for it.
+  late bool _light = widget.lightCopy && widget.lightLinkSource != null;
+  late bool _openedLight = _light;
+  int _lineFailed = 0;
+  bool _askingLight = false;
+
+  /// What the student wanted of a player that has been let go.
+  bool _wantedBefore = false;
+  final _line = LineWatch();
+
+  Future<VideoLink?> _askLink() async => (_light
+          ? widget.lightLinkSource
+          : _phone
+              ? widget.phoneLinkSource
+              : widget.linkSource)
+      ?.call();
 
   /// From R2 when there is a link, else from our server with the login header.
-  Future<VideoPlayerController> _source(VideoLink? link, {String? why}) async {
+  Future<_Video> _source(VideoLink? link, {String? why}) async {
     if (link != null) return _controllerFor(Uri.parse(link.url), auth: null);
     var url = _proxy!;
-    if (_phone) url = R2Playback.phoneCopy(url);
+    if (_light) {
+      url = R2Playback.copy(url, 'light');
+    } else if (_phone) {
+      url = R2Playback.copy(url, 'phone');
+    }
     if (why != null) url = R2Playback.proxyFallback(url, why);
     final auth = await widget.freshAuth?.call() ?? widget.authHeader;
     return _controllerFor(url, auth: auth);
   }
 
+  /// The line does not keep up: the light copy, at the same place, or none yet
+  /// (the server makes it now, in a quarter of an hour or so; asked again the
+  /// next time the lesson stops). Remembered in any case, so that the next
+  /// lesson asks for its own at once.
+  Future<void> _lineIsWeak(LineNews news) async {
+    final ask = widget.lightLinkSource;
+    if (ask == null) return;
+    widget.onWeakLine?.call(true);
+    _openedLight = false;
+    if (_light || _askingLight || _switching) return;
+    _askingLight = true;
+    final link = await ask();
+    _askingLight = false;
+    if (!mounted || link == null || _switching) return;
+    final old = _controller;
+    // The student has stopped it, or the one long wait is over. A lesson that
+    // keeps running dry moves even if it is playing just now.
+    if (old != null &&
+        old.value.isInitialized &&
+        (!old.wanted || (news == LineNews.slow && !old.value.isBuffering))) {
+      return;
+    }
+    AppLogger.I.w('Video: the line does not keep up (${news.name})');
+    _lineFailed++;
+    _light = true;
+    _switching = true;
+    // The old player would go on loading and take half of this line.
+    old?.removeListener(_onTick);
+    _wantedBefore = old?.wanted ?? false;
+    setState(() {
+      _controller = null;
+      _loading = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      old?.dispose().then((_) {}, onError: (Object _) {});
+    });
+    await _swapTo(await _source(link), link: link);
+  }
+
+  /// The line carries more than the light copy: the copy this phone plays best.
+  /// The light one plays on until it is ready.
+  Future<void> _lineIsGood() async {
+    if (_switching) return;
+    widget.onWeakLine?.call(false);
+    _openedLight = false;
+    _light = false;
+    _switching = true;
+    final link = await _askLink();
+    if (!mounted) return;
+    if (link == null) {
+      // No answer: this lesson stays light.
+      _light = true;
+      _lineFailed = 2;
+      _switching = false;
+      return;
+    }
+    await _swapTo(await _source(link), link: link);
+  }
+
+  /// A lesson that opened light goes up as soon as the line shows it can; one
+  /// the line has failed waits until it is steady, and goes up only once.
+  void _watchLine(_Video c) {
+    final news = _line.look(c.value, LineWatch.clock(), wanted: c.wanted);
+    switch (news) {
+      case null:
+        break;
+      case LineNews.dry || LineNews.slow:
+        _lineIsWeak(news);
+      case LineNews.fast:
+        _openedLight ? _lineIsGood() : widget.onWeakLine?.call(false);
+      case LineNews.steady:
+        if (_light && _lineFailed == 1) _lineIsGood();
+    }
+  }
+
   bool _canMoveToPhoneCopy(Object? error) =>
       !_phone &&
+      !_light &&
       widget.phoneLinkSource != null &&
       R2Playback.cannotDecode(error);
 
@@ -253,16 +383,24 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     _proxy = url;
     _clock.start();
     // R2 first when the server offers it (milestone 75); the proxy otherwise.
-    final link = widget.embed.isProxied ? await _askLink() : null;
+    var link = widget.embed.isProxied ? await _askLink() : null;
+    if (link == null && _light) {
+      // No light copy yet (it is being made now): start on what there is.
+      _light = _openedLight = false;
+      link = await _askLink();
+    }
     if (!mounted) return;
     _link = link;
     final c = await _source(link);
     if (!mounted) return;
+    _line.loads(LineWatch.clock());
     _controller = c;
     c.addListener(_onTick);
+    _startWatch();
     try {
       await c.initialize();
-      if (!mounted) return;
+      // Gone, or on the light copy already: this one took too long.
+      if (c != _controller) return;
       // Diagnostics, without the URL: how long the server takes to give the
       // player enough of the file to start. The server half of this is
       // docs/mobile/BACKEND_VIDEO_STREAMING.md.
@@ -278,14 +416,13 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
         _markPlaying();
       }
       _opened = true;
-      _startWatch();
       setState(() => _loading = false);
     } on Object catch (e) {
       // Never surface the URL in an error — it is a video credential. The
       // exception type and message are safe and are what identify a 401, a
       // 404 or an undecodable response.
       AppLogger.I.e('Native player failed to initialise: $e');
-      if (!mounted) return;
+      if (c != _controller) return;
       if (await _toPhoneCopy(e)) return;
       if (_link != null) {
         await _r2Failed('e_init');
@@ -299,11 +436,19 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     }
   }
 
-  /// From the first video that opens, whichever it is.
+  /// The line from the start, R2 from the first video that opens: until then
+  /// [_open] handles every failure itself.
   void _startWatch() {
-    _r2Watch ??= Timer.periodic(const Duration(seconds: 5), (_) {
+    _r2Watch ??= Timer.periodic(const Duration(seconds: 1), (t) {
       final now = _controller;
-      if (mounted && now != null) _watchR2(now);
+      if (!mounted || now == null) return;
+      // Android tells how much has arrived only when asked for the place, and
+      // nobody asks while the lesson waits behind its cover.
+      if (_light && !now.value.isPlaying) {
+        now.position.then((_) {}, onError: (Object _) {});
+      }
+      _watchLine(now);
+      if (_opened && t.tick % 5 == 0) _watchR2(now);
     });
   }
 
@@ -324,7 +469,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// after [R2Playback.tries] failures within [R2Playback.failureWindow] the
   /// proxy, named after the first of them.
   Future<void> _r2Failed(String why) async {
-    final now = DateTime.now();
+    final now = LineWatch.clock();
     _r2Failures
       ..removeWhere((f) => now.difference(f.$1) >= R2Playback.failureWindow)
       ..add((now, why));
@@ -338,7 +483,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// A fresh R2 link at the same place (a failure, or a slow line).
   Future<void> _freshLink(String why) async {
     _switching = true;
-    _freshAt = DateTime.now();
+    _freshAt = LineWatch.clock();
     final link = await _askLink();
     if (!mounted) return;
     if (link == null) {
@@ -363,13 +508,11 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
   /// then retires the old player. A failure here on R2 falls back; on the
   /// proxy it shows the error view.
   Future<void> _swapTo(
-    VideoPlayerController next, {
+    _Video next, {
     required VideoLink? link,
   }) async {
     final old = _controller;
-    // Before the first successful open there is nothing to keep: start
-    // playing at the resume point, as [_open] would have.
-    final play = (!_opened && !_coverUp) || _seeded;
+    final began = LineWatch.clock();
     try {
       // A fresh R2 link that never opens has failed (R2 holding the line open).
       await (link != null
@@ -396,20 +539,25 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
         await next.dispose();
         return;
       }
-      if (play) await next.play();
+      // As the student wants it now: they may have pressed Play, or paused,
+      // while it opened. Before the first successful open there is nothing to
+      // keep: start playing at the resume point, as [_open] would have.
+      if (_opened ? _controller?.wanted ?? _wantedBefore : !_coverUp) {
+        await next.play();
+      }
       if (!mounted) {
         await next.dispose();
         return;
       }
       old?.removeListener(_onTick);
       await old?.pause();
+      _line.loads(began);
       next.addListener(_onTick);
       _opened = true;
-      _startWatch();
       setState(() {
         _controller = next;
         _link = link;
-        _bufferingSince = null;
+        _stuckSince = null;
         _loading = false;
         _failed = false;
       });
@@ -443,11 +591,11 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
     }
   }
 
-  /// R2 upkeep on every tick: an error counts as a failure, a long stall gets
-  /// a fresh link now and then (the lesson had opened, so R2 answers: a slow
-  /// line, which our server would not make faster), and a link near its expiry
-  /// is swapped for a fresh one. True when a swap started.
-  bool _watchR2(VideoPlayerController c) {
+  /// R2 upkeep on every tick: an error counts as a failure, a lesson stuck with
+  /// nothing arriving gets a fresh link now and then (it had opened, so R2
+  /// answers: the line, which our server would not make faster), and a link near
+  /// its expiry is swapped for a fresh one. True when a swap started.
+  bool _watchR2(_Video c) {
     final link = _link;
     if (link == null || _switching) return false;
     if (c.value.hasError) {
@@ -459,9 +607,17 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       }
       return true;
     }
-    final now = DateTime.now();
-    if (c.value.isBuffering && c.value.isPlaying) {
-      final since = _bufferingSince ??= now;
+    final now = LineWatch.clock();
+    final v = c.value;
+    // The player's word is not enough: an iPhone says "buffering" and plays on,
+    // and a slow line still brings something, of which a second player would
+    // take half.
+    final here =
+        (v.position, v.buffered.isEmpty ? Duration.zero : v.buffered.last.end);
+    final stuck = v.isBuffering && c.wanted && here == _seen;
+    _seen = here;
+    if (stuck) {
+      final since = _stuckSince ??= now;
       final fresh = _freshAt;
       if (now.difference(since) >= R2Playback.stallLimit &&
           (fresh == null ||
@@ -470,7 +626,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
         return true;
       }
     } else {
-      _bufferingSince = null;
+      _stuckSince = null;
     }
     if (R2Playback.needsRefresh(link.expiresAt, now)) {
       _refreshLink();
@@ -494,6 +650,7 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
       }
     }
 
+    _watchLine(c);
     if (_watchR2(c)) return;
     // The old player may report the error that started a swap; the swap
     // decides what happens next.
@@ -530,13 +687,16 @@ class _SecureNativePlayerState extends State<SecureNativePlayer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _controller?.pause();
+    if (state == AppLifecycleState.resumed) return;
+    _wantedBefore = false;
+    _controller?.pause();
   }
 
   void _listenToGuard() {
     _guardSub = widget.screenGuard.events.listen((e) {
       if (!mounted) return;
       if (e.type.blocksPlayback) {
+        _wantedBefore = false;
         _controller?.pause();
         setState(() => _blockedBy = e.type);
       } else if (e.type.clearsBlock) {

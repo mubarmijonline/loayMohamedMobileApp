@@ -55,3 +55,28 @@ this copy of them never had that section.
 
 **Checked.** `test/features/r2_playback_test.dart`, 24 tests. Phones with version 1.1.6 or older need no update: the
 server remembers them after the first failure. On a real phone of the list above: to do with the next build.
+
+## 2026-12-31: quality by what the phone and the line can take
+
+**Goal.** Owner: "I want it depending on whether they can support it or not, like their connection is stable or not". The
+website's half and the reasons are loay_mohamed milestone 106; both follow one rule with the same numbers.
+
+**Now.**
+- `LineWatch` (`line_watch.dart`) tells from the player itself, once a second, how much time the student loses. A lesson that
+  keeps running dry (from the second stop within five minutes on, two seconds lost in all), or that waits ten seconds in one
+  go (also before it has opened), goes on with the light copy (`/video-link?quality=light`, a third of the data) from the same
+  second at the same speed. The old player is let go first: it would take half of the line.
+- With no light copy yet the server makes one, in a quarter of an hour or so, and the lesson goes on as it is.
+- The next lessons start light (`lm.video.weakLine`, for a day at most). When half a minute of one arrives six times as fast as
+  it is watched, the full size comes back without a break. A lesson the line has failed gets it back once, after five
+  minutes without trouble.
+- The player remembers what the student wants, apart from what it is doing (`_Video.wanted`). On Android one that waits for
+  data says it is not playing. So the 20-second watchdog never worked there, and a lesson replaced after an error opened
+  paused, although the student had not paused it. A swap now asks at its end what the student wants: Play pressed meanwhile
+  used to be lost, and a lesson left during a swap could start behind the app.
+- The 20-second watchdog no longer believes the player's word: an iPhone says "buffering" and plays on. Only a picture that
+  stands still with nothing arriving gets a fresh link.
+- Question clips have no light copy; the watchdog is theirs too.
+
+**Checked.** `test/features/line_watch_test.dart` and `r2_playback_test.dart`, 47 tests, the player simulated as Android and as
+an iPhone; the whole suite, 277. On a real phone with a weak line: to do with the next build.

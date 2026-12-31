@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:loay_mohamed_elearning/core/security/screen_guard.dart';
 import 'package:loay_mohamed_elearning/features/_shared/models.dart';
 import 'package:loay_mohamed_elearning/features/content_player/content_player_screen.dart';
+import 'package:loay_mohamed_elearning/features/content_player/line_watch.dart';
 import 'package:loay_mohamed_elearning/features/content_player/player_seek.dart';
 import 'package:loay_mohamed_elearning/features/content_player/qr_clip_player_screen.dart';
 import 'package:loay_mohamed_elearning/features/content_player/r2_playback.dart';
@@ -29,12 +30,23 @@ class _Player {
   Duration position = Duration.zero;
   bool playing = false;
   double speed = 1;
+
+  void opens() => events.add(
+        VideoEvent(
+          eventType: VideoEventType.initialized,
+          duration: const Duration(minutes: 90),
+          size: const Size(1280, 720),
+        ),
+      );
 }
 
 /// Records every player the widget opens, and lets a test fail one.
 class _FakePlatform extends VideoPlayerPlatform {
   final players = <int, _Player>{};
   final Set<String> refuse = {};
+
+  /// Videos that have not opened yet; a test opens them with [_Player.opens].
+  final Set<String> slow = {};
 
   /// Videos this phone cannot decode: ExoPlayer's own words for it.
   final Set<String> tooBig = {};
@@ -65,14 +77,8 @@ class _FakePlatform extends VideoPlayerPlatform {
         p.events.addError(
           PlatformException(code: 'VideoError', message: 'HTTP 403'),
         );
-      } else {
-        p.events.add(
-          VideoEvent(
-            eventType: VideoEventType.initialized,
-            duration: const Duration(minutes: 90),
-            size: const Size(1280, 720),
-          ),
-        );
+      } else if (!slow.any(p.uri.startsWith)) {
+        p.opens();
       }
     });
     return id;
@@ -144,6 +150,9 @@ void main() {
     Future<VideoLink?> Function()? phoneLinkSource,
     bool phoneCopy = false,
     VoidCallback? onPhoneCopy,
+    Future<VideoLink?> Function()? lightLinkSource,
+    bool lightCopy = false,
+    ValueChanged<bool>? onWeakLine,
     Future<String?> Function()? freshAuth,
   }) async {
     await tester.pumpWidget(
@@ -158,6 +167,9 @@ void main() {
           phoneLinkSource: phoneLinkSource,
           phoneCopy: phoneCopy,
           onPhoneCopy: onPhoneCopy,
+          lightLinkSource: lightLinkSource,
+          lightCopy: lightCopy,
+          onWeakLine: onWeakLine,
           freshAuth: freshAuth,
           initialSpeed: speed,
           cover: cover,
@@ -311,6 +323,16 @@ void main() {
     await settle(tester);
     platform.players[1]!.position = const Duration(minutes: 10);
     await tester.pump(const Duration(milliseconds: 600));
+    // Android first waits for data, and says it is not playing.
+    platform.players[1]!.events
+      ..add(VideoEvent(eventType: VideoEventType.bufferingStart))
+      ..add(
+        VideoEvent(
+          eventType: VideoEventType.isPlayingStateUpdate,
+          isPlaying: false,
+        ),
+      );
+    await tester.pump(const Duration(milliseconds: 600));
     platform.players[1]!.events
         .addError(PlatformException(code: 'VideoError', message: 'HTTP 403'));
     await settle(tester);
@@ -318,6 +340,7 @@ void main() {
     expect(last.uri, 'https://r2.test/a.mp4?sig=2');
     expect(last.headers, isEmpty);
     expect(last.position, const Duration(minutes: 10));
+    expect(last.playing, isTrue, reason: 'the student never paused it');
     expect(find.text('Try again'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -503,6 +526,279 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   });
+
+  // Owner, 2026-12-31: quality "depending on whether they can support it or
+  // not, like their connection is stable or not". When is line_watch_test.dart;
+  // this is what the player then does.
+  for (final android in [true, false]) {
+    group('a line that cannot keep up (${android ? 'Android' : 'iPhone'})', () {
+      VideoLink link(String url) => VideoLink(
+            url: url,
+            expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          );
+      var now = DateTime.now();
+      setUp(() => LineWatch.clock = () => now);
+      tearDown(() => LineWatch.clock = DateTime.now);
+
+      /// [seconds] on this player: playing on, or standing still. It says it
+      /// buffers when it stands still, or when a test wants it to.
+      Future<void> pass(
+        WidgetTester tester,
+        _Player p,
+        int seconds, {
+        bool frozen = false,
+        bool? buffers,
+      }) async {
+        p.events.add(
+          VideoEvent(
+            eventType: buffers ?? frozen
+                ? VideoEventType.bufferingStart
+                : VideoEventType.bufferingEnd,
+          ),
+        );
+        if (android) {
+          p.events.add(
+            VideoEvent(
+              eventType: VideoEventType.isPlayingStateUpdate,
+              isPlaying: p.playing && !frozen,
+            ),
+          );
+        }
+        for (var i = 0; i < seconds * 10; i++) {
+          now = now.add(const Duration(milliseconds: 100));
+          if (!frozen) p.position += const Duration(milliseconds: 100);
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      List<String> opened() => [
+            for (final p in platform.players.values)
+              Uri.parse(p.uri).pathSegments.last,
+          ];
+
+      testWidgets(
+          'goes on with the light copy at the same place and speed, and is '
+          'remembered', (tester) async {
+        final weak = <bool>[];
+        await pumpPlayer(
+          tester,
+          () async => link('https://r2.test/full.mp4?sig=1'),
+          phoneLinkSource: () async => link('https://r2.test/phone.mp4?sig=1'),
+          lightLinkSource: () async => link('https://r2.test/light.mp4?sig=1'),
+          onWeakLine: weak.add,
+          startAt: 120,
+          speed: 1.5,
+        );
+        await settle(tester);
+        final full = platform.players[1]!;
+        await pass(tester, full, 5);
+        await pass(tester, full, 4, frozen: true);
+        expect(opened(), ['full.mp4'], reason: 'once can happen to any line');
+        await pass(tester, full, 20);
+        final place = full.position;
+        await pass(tester, full, 5, frozen: true);
+        expect(opened(), ['full.mp4', 'light.mp4']);
+        final light = platform.players[2]!;
+        expect(light.position, place);
+        expect(light.speed, 1.5);
+        expect(light.playing, isTrue);
+        expect(light.headers, isEmpty);
+        expect(
+          full.events.hasListener,
+          isFalse,
+          reason: 'let go: it would take half of the line',
+        );
+        expect(weak, [true]);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets(
+          'only a picture that stands still with nothing arriving gets a fresh '
+          'link', (tester) async {
+        await pumpPlayer(
+          tester,
+          () async => link('https://r2.test/full.mp4?sig=1'),
+        );
+        await settle(tester);
+        final p = platform.players[1]!;
+        // An iPhone may say it buffers while it plays on.
+        await pass(tester, p, 40, buffers: true);
+        expect(platform.players.length, 1);
+        // A slow line: a second player would take half of what still comes.
+        for (var s = 0; s < 40; s++) {
+          p.events.add(
+            VideoEvent(
+              eventType: VideoEventType.bufferingUpdate,
+              buffered: [
+                DurationRange(
+                  Duration.zero,
+                  p.position + Duration(milliseconds: 10 * s),
+                ),
+              ],
+            ),
+          );
+          await pass(tester, p, 1, frozen: true);
+        }
+        expect(platform.players.length, 1);
+        await pass(tester, p, 27, frozen: true);
+        expect(opened(), ['full.mp4', 'full.mp4']);
+        expect(platform.players[2]!.position, p.position);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('gets the full size back as soon as it is good again',
+          (tester) async {
+        final weak = <bool>[];
+        await pumpPlayer(
+          tester,
+          () async => link('https://r2.test/full.mp4?sig=1'),
+          lightLinkSource: () async => link('https://r2.test/light.mp4?sig=1'),
+          lightCopy: true,
+          onWeakLine: weak.add,
+          startAt: 120,
+        );
+        await settle(tester);
+        expect(opened(), ['light.mp4']);
+        final light = platform.players[1]!;
+        light.events.add(
+          VideoEvent(
+            eventType: VideoEventType.bufferingUpdate,
+            buffered: [
+              DurationRange(Duration.zero, const Duration(seconds: 165)),
+            ],
+          ),
+        );
+        await pass(tester, light, 2);
+        expect(opened(), ['light.mp4', 'full.mp4']);
+        expect(
+          platform.players[2]!.position,
+          greaterThanOrEqualTo(const Duration(seconds: 120)),
+        );
+        expect(platform.players[2]!.playing, isTrue);
+        expect(weak, [false]);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets(
+          'a lesson that has not opened after ten seconds goes there too',
+          (tester) async {
+        platform.slow.add('https://r2.test/full.mp4');
+        await pumpPlayer(
+          tester,
+          () async => link('https://r2.test/full.mp4?sig=1'),
+          lightLinkSource: () async => link('https://r2.test/light.mp4?sig=1'),
+          startAt: 120,
+        );
+        final full = platform.players[1]!;
+        await pass(tester, full, 9, frozen: true);
+        expect(opened(), ['full.mp4']);
+        await pass(tester, full, 4, frozen: true);
+        expect(opened(), ['full.mp4', 'light.mp4']);
+        final light = platform.players[2]!;
+        expect(light.position, const Duration(seconds: 120));
+        expect(light.playing, isTrue);
+        full.opens(); // too late
+        await settle(tester);
+        expect(full.playing, isFalse);
+        expect(platform.players.length, 2);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('Play pressed while the full size comes is kept',
+          (tester) async {
+        platform.slow.add('https://r2.test/full.mp4');
+        await pumpPlayer(
+          tester,
+          () async => link('https://r2.test/full.mp4?sig=1'),
+          lightLinkSource: () async => link('https://r2.test/light.mp4?sig=1'),
+          lightCopy: true,
+          cover: const PlayerCover(title: 'Circles'),
+        );
+        await settle(tester);
+        platform.players[1]!.events.add(
+          VideoEvent(
+            eventType: VideoEventType.bufferingUpdate,
+            buffered: [
+              DurationRange(Duration.zero, const Duration(seconds: 45)),
+            ],
+          ),
+        );
+        now = now.add(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(opened(), ['light.mp4', 'full.mp4']);
+        expect(
+          platform.players[1]!.playing,
+          isFalse,
+          reason: 'behind the cover',
+        );
+        await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+        await tester.pump();
+        expect(platform.players[1]!.playing, isTrue);
+        platform.players[2]!.opens();
+        await settle(tester);
+        expect(platform.players[2]!.playing, isTrue);
+        expect(platform.players[1]!.playing, isFalse);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('goes on as it is while there is no light copy yet',
+          (tester) async {
+        var asked = 0;
+        final weak = <bool>[];
+        await pumpPlayer(
+          tester,
+          () async => link('https://r2.test/full.mp4?sig=1'),
+          lightLinkSource: () async {
+            asked++;
+            return null;
+          },
+          lightCopy: true, // this line was weak lately
+          onWeakLine: weak.add,
+        );
+        await settle(tester);
+        expect(opened(), ['full.mp4'], reason: 'not our server');
+        expect(asked, 1, reason: 'the server makes it now');
+        await pass(tester, platform.players[1]!, 5);
+        await pass(tester, platform.players[1]!, 12, frozen: true);
+        expect(asked, 2);
+        expect(opened(), ['full.mp4']);
+        expect(platform.players[1]!.playing, isTrue);
+        expect(weak, [true], reason: 'the next lesson asks at once');
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets(
+          'no answer when the line is good again: stays light, asks once',
+          (tester) async {
+        var asked = 0;
+        await pumpPlayer(
+          tester,
+          () async {
+            asked++;
+            return null;
+          },
+          lightLinkSource: () async => link('https://r2.test/light.mp4?sig=1'),
+          lightCopy: true,
+        );
+        await settle(tester);
+        final light = platform.players[1]!;
+        light.events.add(
+          VideoEvent(
+            eventType: VideoEventType.bufferingUpdate,
+            buffered: [
+              DurationRange(Duration.zero, const Duration(seconds: 45)),
+            ],
+          ),
+        );
+        await pass(tester, light, 5);
+        expect(opened(), ['light.mp4']);
+        expect(asked, 1);
+        expect(light.playing, isTrue);
+        await tester.pumpWidget(const SizedBox());
+      });
+    });
+  }
 
   testWidgets(
       'the fallback logs in as the student is now, and stops when that fails',

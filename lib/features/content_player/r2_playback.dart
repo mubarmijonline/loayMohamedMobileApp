@@ -33,6 +33,18 @@ class R2Playback {
   /// phone copy. Same name as the website's, for the same meaning.
   static const phoneCopyKey = 'lm.video.needsPhoneCopy';
 
+  /// When a lesson last proved too much for this phone's line (milliseconds,
+  /// KvCache): lessons then start on the light copy, a third of the data, for a
+  /// day or until the line is fast again ([LineWatch]). Same name and meaning as
+  /// the website's.
+  static const weakLineKey = 'lm.video.weakLine';
+  static const weakLineFor = Duration(days: 1);
+
+  static bool weakLine(int? at, DateTime now) =>
+      at != null &&
+      now.difference(DateTime.fromMillisecondsSinceEpoch(at)).abs() <
+          weakLineFor;
+
   /// Whether the player failed because the phone cannot decode the picture,
   /// not because the video did not arrive (ExoPlayer: "MediaCodecVideoRenderer
   /// error ... format_supported=NO_EXCEEDS_CAPABILITIES", against "Source
@@ -47,9 +59,10 @@ class R2Playback {
   static bool neverDecodes(Object? error) =>
       '$error'.contains('format_supported=NO');
 
-  /// [url] for the copy every phone can open.
-  static Uri phoneCopy(Uri url) => url.replace(
-        queryParameters: {...url.queryParameters, 'quality': 'phone'},
+  /// [url] for the copy every phone can open (`phone`), or for the light one
+  /// (`light`).
+  static Uri copy(Uri url, String quality) => url.replace(
+        queryParameters: {...url.queryParameters, 'quality': quality},
       );
 
   static bool needsRefresh(DateTime expiresAt, DateTime now) =>

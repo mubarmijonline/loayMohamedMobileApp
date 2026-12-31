@@ -563,10 +563,27 @@ class _ContentPlayerScreenState extends ConsumerState<ContentPlayerScreen>
         phoneLinkSource: () {
           final StudentRepository repo =
               _repo ?? ref.read(studentRepositoryProvider);
-          return repo.videoLink(widget.contentId, phone: true);
+          return repo.videoLink(widget.contentId, quality: 'phone');
         },
         phoneCopy: _kv?.getBool(R2Playback.phoneCopyKey) ?? false,
         onPhoneCopy: () => _kv?.setBool(R2Playback.phoneCopyKey, true),
+        // A line that cannot keep up gets the light copy, and the full size
+        // back once it can.
+        lightLinkSource: () {
+          final StudentRepository repo =
+              _repo ?? ref.read(studentRepositoryProvider);
+          return repo.videoLink(widget.contentId, quality: 'light');
+        },
+        lightCopy: R2Playback.weakLine(
+          _kv?.getInt(R2Playback.weakLineKey),
+          DateTime.now(),
+        ),
+        onWeakLine: (weak) => weak
+            ? _kv?.setInt(
+                R2Playback.weakLineKey,
+                DateTime.now().millisecondsSinceEpoch,
+              )
+            : _kv?.remove(R2Playback.weakLineKey),
         freshAuth: () async {
           final tokens = await ref.read(tokenStoreProvider).read();
           return tokens == null ? null : 'Bearer ${tokens.accessToken}';

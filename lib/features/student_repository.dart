@@ -168,13 +168,14 @@ class StudentRepository {
   /// lesson, or null to play the proxy as before.
   ///
   /// Never throws: a server without the route (404), R2 switched off, or any
-  /// network problem all mean "the old way", which always works. [phone]: the
-  /// copy every phone can open.
-  Future<VideoLink?> videoLink(String contentId, {bool phone = false}) async {
+  /// network problem all mean "the old way", which always works. [quality]:
+  /// `phone`, the copy every phone can open, or `light`, the one for a line that
+  /// cannot keep up; null then means there is none yet, and it is being made.
+  Future<VideoLink?> videoLink(String contentId, {String? quality}) async {
     try {
       final res = await _client.dio.get<dynamic>(
         '$_v1/student/content/$contentId/video-link',
-        queryParameters: {if (phone) 'quality': 'phone'},
+        queryParameters: {if (quality != null) 'quality': quality},
       );
       final body = res.data;
       if (body is! Map || body['success'] != true || body['data'] is! Map) {

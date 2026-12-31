@@ -44,7 +44,7 @@ before that and are kept for the record.
 | S9 | Guest exams (sitting another group's exam) | yes | partial | no |
 | S10 | Homework pages done (completion for unmarked homework) | yes | yes | to verify |
 | S11 | Profile: email change, parent name, grades, classes, member since | yes | partial | partial |
-| S12 | Player: 1080p phone copy fallback, cover with class and topic | yes | yes | yes (2026-12-30, milestone 02) |
+| S12 | Player: 1080p phone copy fallback, light copy for a weak line, cover with class and topic | yes | yes | yes (2026-12-31, milestone 02) |
 | S13 | Video and PDF delivery from R2 (milestone 75): signed one-hour link, old Drive proxy as automatic fallback | yes (`r2_mirror.video_redirect`, `pdf_redirect`) | no: `/api/v1/student/content/<id>/drive-stream` still proxies every byte through the server | no |
 
 ## Parent gap
